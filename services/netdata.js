@@ -50,6 +50,7 @@ class NetdataService {
       const data = await this.fetchWithTimeout('/api/v1/info', this.timeoutMs, serverId);
       return {
         online: true,
+        simulated_fallback: false,
         hostname: data.hostname || defaultHostLabel,
         os_name: data.os_name || 'Linux Mint',
         os_version: data.os_version || '22.3',
@@ -65,6 +66,7 @@ class NetdataService {
     } catch (err) {
       return {
         online: false,
+        simulated_fallback: true,
         error: err.message,
         hostname: `${defaultHostLabel} (Offline / Standalone Node)`,
         os_name: 'Linux / Host Agent',
@@ -149,6 +151,7 @@ class NetdataService {
 
       return {
         online: true,
+        simulated_fallback: false,
         timestamp: Date.now(),
         cpu,
         ram,
@@ -159,6 +162,7 @@ class NetdataService {
       // Fallback
       return {
         online: false,
+        simulated_fallback: true,
         timestamp: Date.now(),
         cpu: { total: 12.5, user: 6.2, system: 4.8, softirq: 1.5 },
         ram: { percent: 45.2, used_gb: 1.7, total_gb: 3.7, free_gb: 2.0 },
@@ -196,6 +200,7 @@ class NetdataService {
 
       return {
         success: true,
+        simulated_fallback: false,
         chart: chartName,
         after: afterSeconds,
         points: points,
@@ -219,6 +224,7 @@ class NetdataService {
 
       return {
         success: false,
+        simulated_fallback: true,
         error: err.message,
         chart: chartName,
         after: afterSeconds,

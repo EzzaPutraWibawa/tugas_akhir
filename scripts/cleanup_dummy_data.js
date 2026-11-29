@@ -26,6 +26,7 @@ async function main() {
     sql: `SELECT COUNT(*) as c FROM ddos_incidents
           WHERE incident_id LIKE 'UNIT-TEST-%'
              OR incident_id LIKE 'TEST-SOC-%'
+             OR incident_id LIKE 'SIM-%'
              OR attack_type = ?`,
     args: [DUMMY_ATTACK_TYPE]
   });
@@ -34,8 +35,9 @@ async function main() {
     sql: `SELECT COUNT(*) as c FROM attacker_profiles
           WHERE incident_id LIKE 'UNIT-TEST-%'
              OR incident_id LIKE 'TEST-SOC-%'
+             OR incident_id LIKE 'SIM-%'
              OR incident_id IN (
-               SELECT incident_id FROM ddos_incidents WHERE attack_type = ?
+               SELECT incident_id FROM ddos_incidents WHERE attack_type = ? OR incident_id LIKE 'SIM-%'
              )`,
     args: [DUMMY_ATTACK_TYPE]
   });

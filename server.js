@@ -20,6 +20,7 @@ const ProberService = require('./services/prober');
 const NetdataService = require('./services/netdata');
 const AnsibleRunner = require('./services/ansible_runner');
 const TailscaleBridge = require('./services/tailscale_bridge');
+const ForensicExtractor = require('./services/forensic_extractor');
 
 const isServerless = Boolean(
   process.env.NETLIFY ||
@@ -151,6 +152,42 @@ function classifyDevice(userAgent = '', rawTtl = null, vector = '') {
   }
 
   return { os: 'Windows 11', type: 'desktop' };
+}
+
+/**
+ * Enrich raw attacker objects with OS/device classification and default network metadata.
+ */
+function enrichAttackerProfiles(attackers = [], attackType = '', defaultServerId = 'local-host', defaultActionTaken = null) {
+  return (attackers || []).map((a) => {
+    const classInfo = classifyDevice(a.user_agent, a.raw_ttl, a.attack_vector || attackType);
+    const ip = a.ip || a.ip_address || '';
+    const isPrivateOrMesh = ip.startsWith('100.') || ip.startsWith('192.168.') || ip.startsWith('172.') || ip.startsWith('10.') || ip === '127.0.0.1';
+    const inferredIsp = a.isp || (ip.startsWith('100.') ? 'Tailscale Mesh Network' : isPrivateOrMesh ? 'Local Lab / WSL Network' : undefined);
+    const inferredCountry = a.country || (isPrivateOrMesh ? 'Local Testbed' : undefined);
+    const inferredCountryCode = a.country_code || (isPrivateOrMesh ? 'ID' : undefined);
+
+    return {
+      ...a,
+      server_id: a.server_id || defaultServerId,
+      country: inferredCountry,
+      country_code: inferredCountryCode,
+      isp: inferredIsp,
+      device_os: a.device_os || classInfo.os,
+      device_type: a.device_type || classInfo.type,
+      target_port: a.target_port || 80,
+      action_taken: a.action_taken || defaultActionTaken || 'BLOCKED_IPSET',
+      asn_number: a.asn_number || (inferredIsp ? `AS-${inferredIsp.slice(0, 8).toUpperCase().replace(/\s+/g, '')}` : 'AS-UNKNOWN'),
+      asn_org: a.asn_org || inferredIsp || 'Autonomous System Network'
+    };
+  });
+}
+
+/**
+ * Capture and enrich live attackers from Nginx logs and active socket tables.
+ */
+async function extractRealAttackers({ attackType, actionTaken, serverId = 'node-nginx-wsl', limit = 10 }) {
+  const rawAttackers = await ForensicExtractor.extractTopAttackers({ attackType, actionTaken, limit });
+  return enrichAttackerProfiles(rawAttackers, attackType, serverId, actionTaken);
 }
 
 // Initialize Prober Service
@@ -574,18 +611,7 @@ app.post('/api/ddos/incident', asyncHandler(async (req, res) => {
   const targetServerIp = server_ip || (srv ? srv.target : '127.0.0.1');
 
   // Enrich attackers with device classification & port if missing
-  const enrichedAttackers = (attackers || []).map(a => {
-    const classInfo = classifyDevice(a.user_agent, a.raw_ttl, a.attack_vector || attack_type);
-    return {
-      ...a,
-      server_id: a.server_id || targetServerId,
-      device_os: a.device_os || classInfo.os,
-      device_type: a.device_type || classInfo.type,
-      target_port: a.target_port || 80,
-      asn_number: a.asn_number || (a.isp ? `AS-${a.isp.slice(0, 8).toUpperCase().replace(/\s+/g, '')}` : 'AS-UNKNOWN'),
-      asn_org: a.asn_org || a.isp || 'Autonomous System Network'
-    };
-  });
+  const enrichedAttackers = enrichAttackerProfiles(attackers, attack_type, targetServerId);
 
   const result = await DB.saveDdosIncident({
     incident_id,
@@ -808,7 +834,7 @@ app.post('/api/ddos/telemetry', asyncHandler(async (req, res) => {
 
 // 12. Simulate Multi-Device Attack (Windows, Linux, macOS, Android, Bots)
 app.post('/api/ddos/simulate', requireAdminAuth, asyncHandler(async (req, res) => {
-  const attackId = 'INC-' + Date.now().toString().slice(-6);
+  const attackId = 'SIM-' + Date.now().toString().slice(-6);
   const now = Date.now();
 
   const sampleAttackers = [
@@ -1086,6 +1112,12 @@ app.post('/webhook', asyncHandler(async (req, res) => {
     });
 
     const incidentId = 'WH-' + Date.now().toString().slice(-6);
+    const capturedAttackers = await extractRealAttackers({
+      attackType,
+      actionTaken: 'BLOCKED_IPSET',
+      serverId: 'node-nginx-wsl'
+    });
+
     await DB.saveDdosIncident({
       incident_id: incidentId,
       server_id: 'node-nginx-wsl',
@@ -1096,7 +1128,7 @@ app.post('/webhook', asyncHandler(async (req, res) => {
       status: 'SELF_HEALED',
       ai_summary: `Netdata Webhook mendeteksi alarm '${alarmName}' (${status}). Closed-Loop secara otonom mengeksekusi ${execResult.playbook}.`,
       health_probe: { status: 'HEALTHY', http_code: 200, response_time_ms: 18 },
-      attackers: []
+      attackers: capturedAttackers
     });
 
     broadcast({
@@ -1106,6 +1138,7 @@ app.post('/webhook', asyncHandler(async (req, res) => {
         attack_type: attackType,
         mitigation_level: level,
         status: 'SELF_HEALED',
+        attackers_count: capturedAttackers.length,
         ai_summary: `Mitigasi Level ${level} otomatis aktif melalui Webhook Netdata.`,
         mode: 'auto',
         timestamp: Date.now()
@@ -1158,25 +1191,22 @@ function startBackgroundObserver() {
             await AnsibleRunner.executeMitigation(topAlarm.level);
 
             const incidentId = 'AUTO-' + now.toString().slice(-6);
+            const capturedAttackers = await extractRealAttackers({
+              attackType: topAlarm.type,
+              actionTaken: 'BLOCKED_IPSET',
+              serverId: 'node-nginx-wsl'
+            });
+
             await DB.saveDdosIncident({
               incident_id: incidentId,
+              server_id: 'node-nginx-wsl',
               attack_type: topAlarm.type,
               mitigation_level: topAlarm.level,
               confidence_score: 99.5,
               status: 'SELF_HEALED',
               ai_summary: `Alarm Netdata '${topAlarm.name}' memicu mitigasi mandiri Level ${topAlarm.level}. Ansible berhasil menormalkan infrastruktur.`,
               health_probe: { status: 'HEALTHY', http_code: 200, response_time_ms: 19 },
-              attackers: [
-                {
-                  ip: '192.168.56.105',
-                  target_port: topAlarm.level === 1 ? 53 : 80,
-                  attack_vector: topAlarm.type,
-                  device_os: 'Windows 11',
-                  device_type: 'desktop',
-                  request_count: 2500,
-                  action_taken: 'BLOCKED_IPSET'
-                }
-              ]
+              attackers: capturedAttackers
             });
 
             broadcast({
@@ -1186,7 +1216,7 @@ function startBackgroundObserver() {
                 attack_type: topAlarm.type,
                 mitigation_level: topAlarm.level,
                 status: 'SELF_HEALED',
-                attackers_count: 1,
+                attackers_count: capturedAttackers.length,
                 ai_summary: `Otomatis termitigasi oleh Closed-Loop Engine via Playbook Level ${topAlarm.level}.`,
                 mode: 'auto',
                 timestamp: now
@@ -1200,25 +1230,22 @@ function startBackgroundObserver() {
             console.log(`[Manual Mode Alert] Alarm Netdata terdeteksi: ${topAlarm.name} (Level ${topAlarm.level})! Menampilkan peringatan ke operator...`);
 
             const incidentId = 'WARN-' + now.toString().slice(-6);
+            const capturedAttackers = await extractRealAttackers({
+              attackType: topAlarm.type,
+              actionTaken: 'PENDING_MITIGATION',
+              serverId: 'node-nginx-wsl'
+            });
+
             await DB.saveDdosIncident({
               incident_id: incidentId,
+              server_id: 'node-nginx-wsl',
               attack_type: topAlarm.type,
               mitigation_level: topAlarm.level,
               confidence_score: 98.9,
               status: 'DETECTED',
               ai_summary: `Peringatan: Terdeteksi serangan ${topAlarm.type} pada port target! Sistem dalam Mode Manual, silakan picu mitigasi Level ${topAlarm.level}.`,
               health_probe: { status: 'DEGRADED', http_code: 200, response_time_ms: 110 },
-              attackers: [
-                {
-                  ip: '192.168.56.105',
-                  target_port: topAlarm.level === 1 ? 53 : 80,
-                  attack_vector: topAlarm.type,
-                  device_os: 'Windows 11',
-                  device_type: 'desktop',
-                  request_count: 1800,
-                  action_taken: 'PENDING_MITIGATION'
-                }
-              ]
+              attackers: capturedAttackers
             });
 
             broadcast({
@@ -1228,7 +1255,7 @@ function startBackgroundObserver() {
                 attack_type: topAlarm.type,
                 mitigation_level: topAlarm.level,
                 status: 'DETECTED',
-                attackers_count: 1,
+                attackers_count: capturedAttackers.length,
                 ai_summary: `PERINGATAN: ${topAlarm.type} terdeteksi! Silakan klik Mitigasi Level ${topAlarm.level} di dashboard.`,
                 mode: 'manual',
                 timestamp: now
