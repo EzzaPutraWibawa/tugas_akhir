@@ -8,9 +8,13 @@ process.env.PORT = TEST_PORT;
 async function runTests() {
   console.log('[TEST] Menjalankan ServerPulse Automated Verification Suite...');
 
-  // Start the server
-  require('./server.js');
-  await new Promise(r => setTimeout(r, 1500)); // wait for startup
+  // Start the server and wait until listening
+  const srv = require('./server.js');
+  if (srv && srv.ready) {
+    await srv.ready;
+  } else {
+    await new Promise(r => setTimeout(r, 1500));
+  }
 
   const baseUrl = `http://localhost:${TEST_PORT}`;
 

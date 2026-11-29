@@ -15,6 +15,7 @@ ansible_self_healing.log
 .env.local
 .env.*
 !.env.example
+.netlify/
 .vscode/
 Thumbs.db
 desktop.ini

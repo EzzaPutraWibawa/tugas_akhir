@@ -21,9 +21,15 @@ const NetdataService = require('./services/netdata');
 const AnsibleRunner = require('./services/ansible_runner');
 const TailscaleBridge = require('./services/tailscale_bridge');
 
+const isServerless = Boolean(
+  process.env.NETLIFY ||
+  process.env.AWS_LAMBDA_FUNCTION_NAME ||
+  process.env.DISABLE_AUTO_START === 'true'
+);
+
 const app = express();
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = isServerless ? null : new WebSocketServer({ server, path: '/ws' });
 
 const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -75,6 +81,7 @@ app.get('/api/health', (req, res) => {
 
 // Broadcast to all active WebSocket clients
 function broadcast(data) {
+  if (!wss) return;
   const msg = JSON.stringify(data);
   wss.clients.forEach(client => {
     if (client.readyState === 1) { // OPEN
@@ -83,13 +90,15 @@ function broadcast(data) {
   });
 }
 
-wss.on('connection', (ws) => {
-  ws.send(JSON.stringify({ 
-    type: 'connected', 
-    time: Date.now(),
-    server: 'ServerPulse Cyber-SOC'
-  }));
-});
+if (wss) {
+  wss.on('connection', (ws) => {
+    ws.send(JSON.stringify({ 
+      type: 'connected', 
+      time: Date.now(),
+      server: 'ServerPulse Cyber-SOC'
+    }));
+  });
+}
 
 // Device & OS Forensic Classifier
 function classifyDevice(userAgent = '', rawTtl = null, vector = '') {
@@ -1286,28 +1295,32 @@ async function startServer() {
     startBackgroundObserver();
   }
 
-  server.listen(PORT, () => {
-    const dbInfo = DB.getConnectionInfo();
-    console.log(`====================================================`);
-    console.log(`🛡️  ServerPulse Modern Cyber-SOC Dashboard Aktif!`);
-    console.log(`🌐 Dashboard UI : http://localhost:${PORT}`);
-    console.log(`📡 WebSocket API: ws://localhost:${PORT}/ws`);
-    console.log(`🗄️  Database Mode: ${dbInfo.mode}`);
-    console.log(`🎯 Target Netdata: http://localhost:19999`);
-    console.log(`====================================================`);
+  await new Promise((resolve) => {
+    server.listen(PORT, () => {
+      const dbInfo = DB.getConnectionInfo();
+      console.log(`====================================================`);
+      console.log(`🛡️  ServerPulse Modern Cyber-SOC Dashboard Aktif!`);
+      console.log(`🌐 Dashboard UI : http://localhost:${PORT}`);
+      console.log(`📡 WebSocket API: ws://localhost:${PORT}/ws`);
+      console.log(`🗄️  Database Mode: ${dbInfo.mode}`);
+      console.log(`🎯 Target Netdata: http://localhost:19999`);
+      console.log(`====================================================`);
 
-    if (process.env.ENABLE_TAILSCALE_BRIDGE !== 'false') {
-      // Start Tailscale Mesh Ingress Bridge (Port 80 -> WSL Nginx 127.0.0.1:80)
-      TailscaleBridge.startBridge(80, 80);
-    }
+      if (process.env.ENABLE_TAILSCALE_BRIDGE !== 'false') {
+        // Start Tailscale Mesh Ingress Bridge (Port 80 -> WSL Nginx 127.0.0.1:80)
+        TailscaleBridge.startBridge(80, 80);
+      }
+      resolve();
+    });
   });
 }
 
-if (process.env.DISABLE_AUTO_START !== 'true') {
-  startServer().catch((err) => {
+let ready = Promise.resolve();
+if (!isServerless) {
+  ready = startServer().catch((err) => {
     console.error('[Startup Error] Gagal menginisialisasi ServerPulse:', err);
     process.exit(1);
   });
 }
 
-module.exports = { app, server, initApp, startServer };
+module.exports = { app, server, initApp, startServer, ready };

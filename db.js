@@ -152,26 +152,26 @@ async function ensureMissingColumns(tableName, columns) {
 }
 
 async function migrateSchema() {
-  await ensureMissingColumns('attacker_profiles', [
-    { name: 'device_os', type: "TEXT DEFAULT 'Windows 11'" },
-    { name: 'device_type', type: "TEXT DEFAULT 'desktop'" },
-    { name: 'target_port', type: 'INTEGER DEFAULT 80' },
-    { name: 'asn_number', type: "TEXT DEFAULT 'AS-UNKNOWN'" },
-    { name: 'asn_org', type: "TEXT DEFAULT 'Unknown Provider'" },
-    { name: 'day_name', type: "TEXT DEFAULT 'Rabu'" },
-    { name: 'attack_date', type: "TEXT DEFAULT ''" },
-    { name: 'attack_time', type: "TEXT DEFAULT ''" },
-    { name: 'attack_hour', type: 'INTEGER DEFAULT 0' },
-    { name: 'server_id', type: "TEXT DEFAULT 'local-host'" }
-  ]);
-
-  await ensureMissingColumns('servers', [
-    { name: 'netdata_url', type: "TEXT DEFAULT 'http://localhost:19999'" }
-  ]);
-
-  await ensureMissingColumns('ddos_incidents', [
-    { name: 'server_id', type: "TEXT DEFAULT 'local-host'" },
-    { name: 'server_ip', type: "TEXT DEFAULT '127.0.0.1'" }
+  await Promise.all([
+    ensureMissingColumns('attacker_profiles', [
+      { name: 'device_os', type: "TEXT DEFAULT 'Windows 11'" },
+      { name: 'device_type', type: "TEXT DEFAULT 'desktop'" },
+      { name: 'target_port', type: 'INTEGER DEFAULT 80' },
+      { name: 'asn_number', type: "TEXT DEFAULT 'AS-UNKNOWN'" },
+      { name: 'asn_org', type: "TEXT DEFAULT 'Unknown Provider'" },
+      { name: 'day_name', type: "TEXT DEFAULT 'Rabu'" },
+      { name: 'attack_date', type: "TEXT DEFAULT ''" },
+      { name: 'attack_time', type: "TEXT DEFAULT ''" },
+      { name: 'attack_hour', type: 'INTEGER DEFAULT 0' },
+      { name: 'server_id', type: "TEXT DEFAULT 'local-host'" }
+    ]),
+    ensureMissingColumns('servers', [
+      { name: 'netdata_url', type: "TEXT DEFAULT 'http://localhost:19999'" }
+    ]),
+    ensureMissingColumns('ddos_incidents', [
+      { name: 'server_id', type: "TEXT DEFAULT 'local-host'" },
+      { name: 'server_ip', type: "TEXT DEFAULT '127.0.0.1'" }
+    ])
   ]);
 
   await client.batch([
@@ -279,8 +279,10 @@ const DB = {
         }
         await client.batch(SCHEMA_STATEMENTS, 'write');
         await migrateSchema();
-        await seedDefaultAdmin();
-        await seedDefaultSettings();
+        await Promise.all([
+          seedDefaultAdmin(),
+          seedDefaultSettings()
+        ]);
       })().catch((err) => {
         initPromise = null;
         throw err;
