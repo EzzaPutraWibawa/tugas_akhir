@@ -846,8 +846,15 @@ app.post('/api/ddos/telemetry', asyncHandler(async (req, res) => {
   res.json({ success: true, attacker_id: rowId, recorded_ip: clientIp, isp: carrier });
 }));
 
-// 12. Simulate Multi-Device Attack (Windows, Linux, macOS, Android, Bots)
+// 12. Simulate Multi-Device Attack (Disabled by default; requires ENABLE_DEMO_SIMULATION=true)
 app.post('/api/ddos/simulate', requireAdminAuth, asyncHandler(async (req, res) => {
+  if (process.env.ENABLE_DEMO_SIMULATION !== 'true') {
+    return res.status(403).json({
+      success: false,
+      simulation_disabled: true,
+      error: 'Endpoint simulasi dummy dinonaktifkan (mode data real aktif). Gunakan pengujian serangan nyata ke /api/target atau set ENABLE_DEMO_SIMULATION=true untuk demo.'
+    });
+  }
   const attackId = 'SIM-' + Date.now().toString().slice(-6);
   const now = Date.now();
 

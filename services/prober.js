@@ -1,7 +1,10 @@
+const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
+const path = require('node:path');
 const DB = require('../db');
 const Notifier = require('./notifier');
+const Netdata = require('./netdata');
 
 class ProberService {
   constructor(broadcastFn) {
@@ -39,7 +42,7 @@ class ProberService {
 
     if (!this.previousCpuTimes) {
       this.previousCpuTimes = { totalIdle, totalTick };
-      return 10.0; // initial estimate
+      return 0; // baseline sample
     }
 
     const idleDelta = totalIdle - this.previousCpuTimes.totalIdle;
@@ -105,6 +108,39 @@ class ProberService {
       await DB.updateServerStatus(server.id, 'online', Date.now(), osInfo);
     }
 
+    // Real local disk utilization
+    let diskPercent = 0;
+    try {
+      const rootPath = path.parse(process.cwd()).root || '/';
+      const stat = fs.statfsSync(rootPath);
+      const totalDisk = stat.blocks * stat.bsize;
+      const freeDisk = stat.bfree * stat.bsize;
+      if (totalDisk > 0) {
+        diskPercent = Math.round(((totalDisk - freeDisk) / totalDisk) * 1000) / 10;
+      }
+    } catch (_) {
+      diskPercent = 0;
+    }
+
+    // Real network throughput via Netdata when reachable; 0 otherwise (never random)
+    let netRxKb = 0;
+    let netTxKb = 0;
+    try {
+      const netRes = await Netdata.fetchWithTimeout('/api/v1/data?chart=system.net&after=-5&points=1', 800, server.id);
+      if (netRes && netRes.labels && netRes.data?.[0]) {
+        const valMap = {};
+        netRes.labels.forEach((l, i) => { valMap[l] = netRes.data[0][i] || 0; });
+        netRxKb = Math.abs(Math.round((valMap.InOctets || valMap.received || 0) * 10) / 10);
+        netTxKb = Math.abs(Math.round((valMap.OutOctets || valMap.sent || 0) * 10) / 10);
+      }
+    } catch (_) {
+      // Leave at 0 when Netdata is unreachable
+    }
+
+    const rssMemPercent = totalMemBytes > 0
+      ? Math.round((process.memoryUsage().rss / totalMemBytes) * 1000) / 10
+      : 0;
+
     // Save metrics
     const metricsPayload = {
       server_id: server.id,
@@ -113,14 +149,12 @@ class ProberService {
       memory_percent: memPercent,
       memory_used_gb: usedMemGb,
       memory_total_gb: totalMemGb,
-      disk_percent: 42.5, // sensible local default
-      net_rx_kb: Math.round(Math.random() * 80 + 20),
-      net_tx_kb: Math.round(Math.random() * 50 + 10),
+      disk_percent: diskPercent,
+      net_rx_kb: netRxKb,
+      net_tx_kb: netTxKb,
       response_time_ms: 1,
       top_processes: [
-        { name: "node.exe", pid: process.pid, cpu_percent: cpuPercent > 5 ? 3.2 : 0.8, memory_percent: 2.1 },
-        { name: "System", pid: 4, cpu_percent: 1.5, memory_percent: 0.5 },
-        { name: "Explorer.exe", pid: 1420, cpu_percent: 0.8, memory_percent: 3.4 }
+        { name: 'node (ServerPulse)', pid: process.pid, cpu_percent: cpuPercent, memory_percent: rssMemPercent }
       ]
     };
 

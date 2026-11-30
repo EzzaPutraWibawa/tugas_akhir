@@ -44,7 +44,7 @@ class NetdataService {
   // Get Host System info (Linux Mint, Cores, RAM, Netdata version)
   async getHostInfo(serverId = null) {
     const targetServer = serverId && serverId !== 'all' ? await DB.getServerById(serverId) : null;
-    const defaultHostLabel = targetServer ? targetServer.name : 'zaa-VirtualBox';
+    const defaultHostLabel = targetServer ? targetServer.name : 'Netdata Node';
 
     try {
       const data = await this.fetchWithTimeout('/api/v1/info', this.timeoutMs, serverId);
@@ -52,13 +52,13 @@ class NetdataService {
         online: true,
         simulated_fallback: false,
         hostname: data.hostname || defaultHostLabel,
-        os_name: data.os_name || 'Linux Mint',
-        os_version: data.os_version || '22.3',
+        os_name: data.os_name || 'Linux',
+        os_version: data.os_version || '-',
         kernel: data.kernel_version || 'Linux x86_64',
-        cores_total: parseInt(data.cores_total) || 1,
-        ram_total_gb: Math.round(((parseInt(data.ram_total) || 3681464320) / (1024 ** 3)) * 10) / 10,
-        disk_space_gb: Math.round(((parseInt(data.total_disk_space) || 34359738368) / (1024 ** 3)) * 10) / 10,
-        version: data.version || 'v2.13.0',
+        cores_total: parseInt(data.cores_total) || 0,
+        ram_total_gb: Math.round(((parseInt(data.ram_total) || 0) / (1024 ** 3)) * 10) / 10,
+        disk_space_gb: Math.round(((parseInt(data.total_disk_space) || 0) / (1024 ** 3)) * 10) / 10,
+        version: data.version || 'v2.x',
         alarms_normal: data.alarms?.normal || 0,
         alarms_warning: data.alarms?.warning || 0,
         alarms_critical: data.alarms?.critical || 0
@@ -66,15 +66,16 @@ class NetdataService {
     } catch (err) {
       return {
         online: false,
-        simulated_fallback: true,
+        simulated_fallback: false,
         error: err.message,
-        hostname: `${defaultHostLabel} (Offline / Standalone Node)`,
-        os_name: 'Linux / Host Agent',
-        os_version: '22.04 LTS',
-        cores_total: 2,
-        ram_total_gb: 4.0,
-        disk_space_gb: 40.0,
-        version: 'Netdata Telemetry Agent'
+        hostname: `${defaultHostLabel} (Netdata Offline)`,
+        os_name: 'Netdata Agent Unreachable',
+        os_version: '-',
+        kernel: 'Unavailable',
+        cores_total: 0,
+        ram_total_gb: 0,
+        disk_space_gb: 0,
+        version: 'Offline'
       };
     }
   }
@@ -88,6 +89,19 @@ class NetdataService {
         this.fetchWithTimeout('/api/v1/data?chart=system.net&after=-5&points=1', this.timeoutMs, serverId),
         this.fetchWithTimeout('/api/v1/alarms?active', this.timeoutMs, serverId)
       ]);
+
+      const anyFulfilled = [cpuData, ramData, netData, alarmsData].some(r => r.status === 'fulfilled');
+      if (!anyFulfilled) {
+        return {
+          online: false,
+          simulated_fallback: false,
+          timestamp: Date.now(),
+          cpu: { total: 0, user: 0, system: 0, softirq: 0 },
+          ram: { percent: 0, used_gb: 0, total_gb: 0, free_gb: 0 },
+          net: { rx_kbps: 0, tx_kbps: 0 },
+          active_alarms: []
+        };
+      }
 
       let cpu = { total: 0, user: 0, system: 0, softirq: 0 };
       if (cpuData.status === 'fulfilled' && cpuData.value.data?.[0]) {
@@ -103,22 +117,22 @@ class NetdataService {
         cpu = { total, user, system, softirq };
       }
 
-      let ram = { percent: 0, used_gb: 0, total_gb: 3.7, free_gb: 0 };
+      let ram = { percent: 0, used_gb: 0, total_gb: 0, free_gb: 0 };
       if (ramData.status === 'fulfilled' && ramData.value.data?.[0]) {
         const labels = ramData.value.labels;
         const vals = ramData.value.data[0];
         const valMap = {};
         labels.forEach((l, i) => valMap[l] = vals[i] || 0);
 
-        const usedMb = valMap.used || 1200;
-        const freeMb = valMap.free || 1500;
-        const cachedMb = valMap.cached || 800;
-        const buffersMb = valMap.buffers || 200;
+        const usedMb = valMap.used || 0;
+        const freeMb = valMap.free || 0;
+        const cachedMb = valMap.cached || 0;
+        const buffersMb = valMap.buffers || 0;
         const totalMb = usedMb + freeMb + cachedMb + buffersMb;
 
         const usedGb = Math.round(((usedMb + cachedMb) / 1024) * 10) / 10;
         const totalGb = Math.round((totalMb / 1024) * 10) / 10;
-        const percent = Math.min(100, Math.round(((usedMb + cachedMb) / totalMb) * 1000) / 10);
+        const percent = totalMb > 0 ? Math.min(100, Math.round(((usedMb + cachedMb) / totalMb) * 1000) / 10) : 0;
         ram = { percent, used_gb: usedGb, total_gb: totalGb, free_gb: Math.round((freeMb / 1024) * 10) / 10 };
       }
 
@@ -159,14 +173,13 @@ class NetdataService {
         active_alarms: activeAlarms
       };
     } catch (err) {
-      // Fallback
       return {
         online: false,
-        simulated_fallback: true,
+        simulated_fallback: false,
         timestamp: Date.now(),
-        cpu: { total: 12.5, user: 6.2, system: 4.8, softirq: 1.5 },
-        ram: { percent: 45.2, used_gb: 1.7, total_gb: 3.7, free_gb: 2.0 },
-        net: { rx_kbps: 42.1, tx_kbps: 18.4 },
+        cpu: { total: 0, user: 0, system: 0, softirq: 0 },
+        ram: { percent: 0, used_gb: 0, total_gb: 0, free_gb: 0 },
+        net: { rx_kbps: 0, tx_kbps: 0 },
         active_alarms: []
       };
     }
@@ -208,28 +221,14 @@ class NetdataService {
         series
       };
     } catch (err) {
-      // Provide simulated fallback timeline if Netdata is unreachable
-      const pointsCount = Math.min(Math.abs(points), 60);
-      const labels = [];
-      const series = { user: [], system: [], softirq: [] };
-      const now = Date.now();
-
-      for (let i = pointsCount - 1; i >= 0; i--) {
-        const t = new Date(now - (i * 15 * 1000));
-        labels.push(`${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}:${String(t.getSeconds()).padStart(2, '0')}`);
-        series.user.push(Math.round((5 + Math.random() * 8) * 10) / 10);
-        series.system.push(Math.round((3 + Math.random() * 5) * 10) / 10);
-        series.softirq.push(Math.round((1 + Math.random() * 2) * 10) / 10);
-      }
-
       return {
         success: false,
-        simulated_fallback: true,
+        simulated_fallback: false,
         error: err.message,
         chart: chartName,
         after: afterSeconds,
-        labels,
-        series
+        labels: [],
+        series: {}
       };
     }
   }

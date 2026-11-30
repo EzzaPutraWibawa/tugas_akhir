@@ -288,11 +288,11 @@
               <span id="nd-version-tag" class="text-xs text-slate-400 font-mono">v2.13.0 (1-sec sampling)</span>
             </div>
             <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
-              <span id="nd-hostname">zaa-VirtualBox</span>
-              <span class="text-xs font-normal px-2.5 py-1 rounded-lg bg-emerald-950/60 text-emerald-400 border border-emerald-800/60 font-mono">ONLINE</span>
+              <span id="nd-hostname">Netdata Node</span>
+              <span id="nd-connection-badge" class="text-xs font-normal px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 font-mono">CONNECTING</span>
             </h1>
             <p class="text-slate-400 text-sm mt-1 max-w-3xl">
-              Pemantauan langsung kernel Linux, utilisasi prosesor, bandwidth jaringan, dan status alarm DDoS dari instance Netdata target VM di <code class="text-cyan-400 bg-slate-900/80 px-2 py-0.5 rounded font-mono">http://192.168.56.104:19999</code>.
+              Pemantauan langsung kernel Linux, utilisasi prosesor, bandwidth jaringan, dan status alarm DDoS dari instance Netdata target di <code id="nd-target-url" class="text-cyan-400 bg-slate-900/80 px-2 py-0.5 rounded font-mono">http://localhost:19999</code>.
             </p>
           </div>
 
@@ -481,8 +481,8 @@
               <span id="ddos-status-text">STATUS: NORMAL (LEVEL 0)</span>
             </div>
 
-            <button onclick="simulateDdosAttack()" class="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-semibold text-xs shadow-lg shadow-rose-600/30 flex items-center gap-2 transition active:scale-95">
-              <i class="fa-solid fa-play"></i> Simulasikan Serangan DDoS
+            <button id="btn-simulate-ddos" onclick="simulateDdosAttack()" class="hidden px-4 py-2.5 rounded-2xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-semibold text-xs shadow-lg shadow-rose-600/30 items-center gap-2 transition active:scale-95" title="Mode demo simulasi dinonaktifkan pada environment real-time">
+              <i class="fa-solid fa-play"></i> [DEMO] Simulasikan Serangan DDoS
             </button>
 
             <button onclick="resetDdosDefense()" class="px-4 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700 text-xs font-semibold flex items-center gap-2 transition active:scale-95">
@@ -850,9 +850,9 @@
 
         <div>
           <label class="block text-xs font-medium text-slate-400 mb-1.5">Netdata Host Endpoint</label>
-          <input type="text" id="setting-netdata-host" value="http://192.168.56.104:19999" 
+          <input type="text" id="setting-netdata-host" value="http://localhost:19999" 
             class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-cyan-500 font-mono">
-          <p class="text-[11px] text-slate-500 mt-1">Ubah jika IP host-only VirtualBox Anda berbeda</p>
+          <p class="text-[11px] text-slate-500 mt-1">Alamat endpoint Netdata pada server/WSL target</p>
         </div>
       </div>
 

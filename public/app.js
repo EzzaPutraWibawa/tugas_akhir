@@ -420,16 +420,26 @@ function renderNetdataHostInfo(info) {
   if (headerHost) headerHost.textContent = `${info.hostname}`;
   const ndHost = document.getElementById('nd-hostname');
   if (ndHost) ndHost.textContent = info.hostname;
+  const ndBadge = document.getElementById('nd-connection-badge');
+  if (ndBadge) {
+    if (info.online) {
+      ndBadge.className = 'text-xs font-normal px-2.5 py-1 rounded-lg bg-emerald-950/60 text-emerald-400 border border-emerald-800/60 font-mono';
+      ndBadge.textContent = 'ONLINE';
+    } else {
+      ndBadge.className = 'text-xs font-normal px-2.5 py-1 rounded-lg bg-amber-950/60 text-amber-400 border border-amber-800/60 font-mono';
+      ndBadge.textContent = 'OFFLINE (CLOUD / AGENT UNREACHABLE)';
+    }
+  }
   const ndTargetUrl = document.getElementById('nd-target-url');
   if (ndTargetUrl) {
     const activeServer = state.serversList.find(s => s.id === state.selectedNodeId);
-    ndTargetUrl.textContent = activeServer ? (activeServer.netdata_url || activeServer.target) : 'http://192.168.56.104:19999';
+    ndTargetUrl.textContent = activeServer ? (activeServer.netdata_url || activeServer.target) : 'http://localhost:19999';
   }
   document.getElementById('nd-os-name').textContent = `${info.os_name} ${info.os_version}`;
-  document.getElementById('nd-kernel-info').textContent = info.kernel || 'Kernel 6.8.0 x86_64';
-  document.getElementById('nd-cores-info').textContent = `${info.cores_total} Core (${info.hostname})`;
+  document.getElementById('nd-kernel-info').textContent = info.kernel || '-';
+  document.getElementById('nd-cores-info').textContent = info.cores_total > 0 ? `${info.cores_total} Core (${info.hostname})` : '0 Core (Offline)';
   document.getElementById('nd-ram-total').textContent = `${info.ram_total_gb} GB RAM Total`;
-  document.getElementById('nd-version-tag').textContent = `${info.version} (1-sec sampling)`;
+  document.getElementById('nd-version-tag').textContent = info.online ? `${info.version} (1-sec sampling)` : 'Netdata Offline (Metrik Real Nonaktif di Cloud)';
 }
 
 function renderNetdataLiveTelemetry(telemetry) {
@@ -438,15 +448,15 @@ function renderNetdataLiveTelemetry(telemetry) {
   // CPU
   const cpu = telemetry.cpu || { total: 0, user: 0, system: 0, softirq: 0 };
   document.getElementById('nd-cpu-val').textContent = `${cpu.total}%`;
-  document.getElementById('nd-cpu-bar').style.width = `${Math.min(100, Math.max(5, cpu.total))}%`;
+  document.getElementById('nd-cpu-bar').style.width = `${Math.min(100, Math.max(0, cpu.total))}%`;
   document.getElementById('nd-cpu-user').textContent = `${cpu.user}%`;
   document.getElementById('nd-cpu-sys').textContent = `${cpu.system}%`;
   document.getElementById('nd-cpu-softirq').textContent = `${cpu.softirq}%`;
 
   // Memory
-  const ram = telemetry.ram || { percent: 0, used_gb: 0, total_gb: 3.7, free_gb: 0 };
+  const ram = telemetry.ram || { percent: 0, used_gb: 0, total_gb: 0, free_gb: 0 };
   document.getElementById('nd-ram-val').textContent = `${ram.percent}%`;
-  document.getElementById('nd-ram-bar').style.width = `${Math.min(100, Math.max(5, ram.percent))}%`;
+  document.getElementById('nd-ram-bar').style.width = `${Math.min(100, Math.max(0, ram.percent))}%`;
   document.getElementById('nd-ram-used-num').textContent = `${ram.used_gb} GB`;
   document.getElementById('nd-ram-free-num').textContent = `${ram.free_gb} GB`;
   document.getElementById('nd-ram-used-detail').textContent = `Used: ${ram.used_gb} GB | Free: ${ram.free_gb} GB`;
@@ -461,6 +471,19 @@ function renderNetdataLiveTelemetry(telemetry) {
   const countBadge = document.getElementById('nd-alarms-count-badge');
   const summaryBox = document.getElementById('nd-alarms-summary');
   const statusLabel = document.getElementById('nd-alarm-status');
+
+  if (telemetry.online === false) {
+    countBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-950 text-amber-400 border border-amber-800';
+    countBadge.textContent = 'Offline';
+    statusLabel.innerHTML = `<i class="fa-solid fa-plug-circle-xmark text-xs text-amber-400"></i> <span class="text-amber-400">Netdata Agent Offline / Unreachable dari Cloud</span>`;
+    summaryBox.innerHTML = `
+      <div class="flex items-center gap-2 text-amber-400/90 font-medium text-xs">
+        <i class="fa-solid fa-cloud text-sm"></i>
+        <span>Menunggu koneksi Netdata lokal (:19999) — tidak menampilkan metrik acak</span>
+      </div>
+    `;
+    return;
+  }
 
   const criticals = alarms.filter(a => a.status === 'CRITICAL');
   if (criticals.length > 0) {
@@ -807,6 +830,8 @@ async function simulateDdosAttack() {
       showToast('Simulasi Berhasil!', `Insiden ${data.incident_id} terdeteksi. 6 IP penyerang heterogen diisolasi.`, 'success');
       fetchDdosIntel();
       refreshAnsibleLogs();
+    } else if (res.status === 403 && data.simulation_disabled) {
+      showToast('Mode Data Real Aktif', data.error, 'warning');
     } else {
       showToast('Akses Ditolak', data.error || 'Sesi admin tidak valid. Silakan login kembali.', 'danger');
     }
