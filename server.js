@@ -190,6 +190,22 @@ async function extractRealAttackers({ attackType, actionTaken, serverId = 'node-
   return enrichAttackerProfiles(rawAttackers, attackType, serverId, actionTaken);
 }
 
+/**
+ * Extract real caller IP across Netlify Edge (x-nf-client-connection-ip), proxy chains, or socket.
+ */
+function extractClientIp(req) {
+  const raw =
+    req.headers['x-nf-client-connection-ip'] ||
+    req.headers['cf-connecting-ip'] ||
+    (req.headers['x-forwarded-for'] ? req.headers['x-forwarded-for'].split(',')[0] : '') ||
+    (req.socket && req.socket.remoteAddress) ||
+    '127.0.0.1';
+  let ip = String(raw).trim();
+  if (ip.toLowerCase().startsWith('::ffff:')) ip = ip.slice(7);
+  if (ip === '::1' || ip === '1' || ip === '') ip = '127.0.0.1';
+  return ip;
+}
+
 // Initialize Prober Service
 const prober = new ProberService(broadcast);
 
@@ -785,10 +801,8 @@ app.post('/api/ddos/telemetry', asyncHandler(async (req, res) => {
   // Infer real client IP from connection or payload
   let clientIp = data.ip_address || data.ip;
   if (!clientIp) {
-    const rawIp = req.headers['x-forwarded-for'] ? req.headers['x-forwarded-for'].split(',')[0].trim() : req.socket.remoteAddress;
-    clientIp = rawIp ? rawIp.replace(/^.*:/, '') : '127.0.0.1';
+    clientIp = extractClientIp(req);
   }
-  if (clientIp === '1' || clientIp === '') clientIp = '127.0.0.1';
 
   // Infer carrier / ISP name from IP or device context
   let carrier = data.isp;
@@ -1071,17 +1085,88 @@ python3 agent.py --server "${serverUrl}" --token "${token}"
   res.send(script);
 });
 
-// Expose agent.py and portable_worker.py for remote download (e.g. Termux Android)
+// Protected public L7 target endpoint for direct cloud testing (https://tugas-akhir-113.netlify.app/api/target)
+app.all('/api/target', asyncHandler(async (req, res) => {
+  const ip = extractClientIp(req);
+  const ua = req.headers['user-agent'] || 'HTTP Client';
+  const classInfo = classifyDevice(ua, null, 'Layer 7 HTTP Request Flood');
+  const threshold = parseInt(process.env.CLOUD_RATE_THRESHOLD, 10) || 12;
+  const windowMs = parseInt(process.env.CLOUD_RATE_WINDOW_MS, 10) || 10000;
+  const blockDurationMs = parseInt(process.env.CLOUD_BLOCK_DURATION_MS, 10) || 60000;
+  const isLocalOrMesh = ip.startsWith('100.') || ip.startsWith('192.168.') || ip.startsWith('10.') || ip === '127.0.0.1';
+  const targetPort = (req.headers['x-forwarded-proto'] === 'https' || isServerless) ? 443 : 80;
+
+  const result = await DB.evaluateCloudTargetTraffic({
+    ip,
+    userAgent: ua,
+    deviceOs: classInfo.os,
+    deviceType: classInfo.type,
+    targetPort,
+    country: isLocalOrMesh ? 'Local Testbed' : 'Indonesia',
+    countryCode: 'ID',
+    isp: ip.startsWith('100.') ? 'Tailscale Mesh Network' : isLocalOrMesh ? 'Local Lab Network' : 'Public Internet / Mobile ISP',
+    threshold,
+    windowMs,
+    blockDurationMs
+  });
+
+  if (result.blocked) {
+    if (result.newlyTriggered) {
+      broadcast({
+        type: 'ddos_incident_alert',
+        data: {
+          incident_id: result.incidentId,
+          attack_type: 'Layer 7 HTTP Request Flood (Cloud Edge Guard)',
+          mitigation_level: 3,
+          status: 'SELF_HEALED',
+          attackers_count: 1,
+          ai_summary: `Cloud Guard memblokir IP ${ip} (${classInfo.os}) dengan ${result.count} req/${Math.round(windowMs / 1000)}s.`,
+          mode: 'auto',
+          timestamp: Date.now()
+        }
+      });
+    }
+    res.setHeader('Retry-After', String(result.retryAfterSec));
+    return res.status(429).json({
+      success: false,
+      blocked: true,
+      status: 'BLOCKED_CLOUD_LIMITER',
+      ip,
+      device_os: classInfo.os,
+      requests_in_window: result.count,
+      retry_after_seconds: result.retryAfterSec,
+      incident_id: result.incidentId,
+      message: `Akses ditolak sementara oleh Cloud Guard selama ${result.retryAfterSec} detik.`
+    });
+  }
+
+  res.status(200).json({
+    success: true,
+    status: 'HEALTHY',
+    service: 'ServerPulse Protected Cloud Target',
+    ip,
+    device_os: classInfo.os,
+    requests_in_window: result.count,
+    threshold,
+    timestamp: Date.now()
+  });
+}));
+
+// Expose agent.py and portable_worker.py for remote download (e.g. Termux Android & Netlify)
 app.get('/agent/agent.py', (req, res) => {
   res.sendFile(path.join(__dirname, 'agent', 'agent.py'));
 });
 
 app.get('/agent/portable_worker.py', (req, res) => {
-  const workerPath = path.resolve(__dirname, '..', 'ai_attacker_swarm', 'portable_worker.py');
-  if (!fs.existsSync(workerPath)) {
-    return res.status(404).json({ error: 'portable_worker.py tidak tersedia pada mode standalone cloud' });
+  const candidates = [
+    path.join(__dirname, 'agent', 'portable_worker.py'),
+    path.resolve(__dirname, '..', 'ai_attacker_swarm', 'portable_worker.py')
+  ];
+  const found = candidates.find((p) => fs.existsSync(p));
+  if (!found) {
+    return res.status(404).json({ error: 'portable_worker.py tidak ditemukan' });
   }
-  res.sendFile(workerPath);
+  res.sendFile(found);
 });
 
 // ----------------------------------------------------
