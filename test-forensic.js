@@ -1,5 +1,6 @@
 const assert = require('node:assert');
 const ForensicExtractor = require('./services/forensic_extractor');
+const TailscaleBridge = require('./services/tailscale_bridge');
 const { parseNginxAccessLog, parseSsSockets, normalizeIp } = ForensicExtractor;
 
 async function runTests() {
@@ -73,7 +74,25 @@ async function runTests() {
     passed++;
   }
 
-  console.log(`\n🎉 Forensic Extractor Tests: ${passed}/4 PASSED`);
+  // 5. TailscaleBridge injects X-Forwarded-For & X-Real-IP safely for HTTP & Slowloris payloads
+  {
+    assert.strictEqual(TailscaleBridge.normalizeRemoteIp('::ffff:100.82.14.55'), '100.82.14.55');
+    const httpChunk = Buffer.from('GET /?test=1 HTTP/1.1\r\nHost: 100.79.15.102\r\nUser-Agent: Chrome-Android\r\n\r\n');
+    const forwarded = TailscaleBridge.injectForwardedHeaders(httpChunk, '100.82.14.55').toString('latin1');
+    assert(forwarded.includes('X-Forwarded-For: 100.82.14.55\r\n'));
+    assert(forwarded.includes('X-Real-IP: 100.82.14.55\r\n'));
+
+    // Already-forwarded payloads must not be duplicated, and binary payloads stay untouched
+    const preForwarded = Buffer.from('GET / HTTP/1.1\r\nX-Forwarded-For: 100.1.2.3\r\n\r\n');
+    assert.strictEqual(TailscaleBridge.injectForwardedHeaders(preForwarded, '100.82.14.55').toString('latin1'), preForwarded.toString('latin1'));
+    const binaryChunk = Buffer.from([0x16, 0x03, 0x01, 0x00, 0x05]);
+    assert.deepStrictEqual(TailscaleBridge.injectForwardedHeaders(binaryChunk, '100.82.14.55'), binaryChunk);
+
+    console.log('✅ Test 5 Passed: TailscaleBridge real-IP header injection works for HTTP/Slowloris and ignores binary/pre-forwarded chunks');
+    passed++;
+  }
+
+  console.log(`\n🎉 Forensic Extractor Tests: ${passed}/5 PASSED`);
 }
 
 runTests().catch((err) => {

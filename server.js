@@ -1071,9 +1071,17 @@ python3 agent.py --server "${serverUrl}" --token "${token}"
   res.send(script);
 });
 
-// Expose agent.py for remote download
+// Expose agent.py and portable_worker.py for remote download (e.g. Termux Android)
 app.get('/agent/agent.py', (req, res) => {
   res.sendFile(path.join(__dirname, 'agent', 'agent.py'));
+});
+
+app.get('/agent/portable_worker.py', (req, res) => {
+  const workerPath = path.resolve(__dirname, '..', 'ai_attacker_swarm', 'portable_worker.py');
+  if (!fs.existsSync(workerPath)) {
+    return res.status(404).json({ error: 'portable_worker.py tidak tersedia pada mode standalone cloud' });
+  }
+  res.sendFile(workerPath);
 });
 
 // ----------------------------------------------------
