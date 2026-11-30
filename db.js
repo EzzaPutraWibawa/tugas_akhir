@@ -1,4 +1,3 @@
-const { createClient } = require('@libsql/client');
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -16,8 +15,14 @@ const configuredUrl = (process.env.TURSO_DATABASE_URL || '').trim();
 const dbUrl = configuredUrl || `file:${localDbPath}`;
 const isLocalFile = dbUrl.startsWith('file:');
 
+// Use pure-JS HTTP transport for remote Turso Cloud DB so serverless runtimes (Netlify Lambda)
+// never depend on OS-specific native libsql binaries (@libsql/linux-x64-gnu vs win32-x64-msvc).
+const { createClient } = isLocalFile
+  ? require('@libsql/client')
+  : require('@libsql/client/http');
+
 const client = createClient({
-  url: dbUrl,
+  url: isLocalFile ? dbUrl : dbUrl.replace(/^libsql:\/\//i, 'https://'),
   authToken: (process.env.TURSO_AUTH_TOKEN || '').trim() || undefined
 });
 
