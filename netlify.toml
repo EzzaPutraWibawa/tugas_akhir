@@ -34,3 +34,15 @@
   to = "/.netlify/functions/api/agent/:splat"
   status = 200
   force = true
+
+[[redirects]]
+  from = "/attack.sh"
+  to = "/.netlify/functions/api/attack.sh"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/attack.ps1"
+  to = "/.netlify/functions/api/attack.ps1"
+  status = 200
+  force = true

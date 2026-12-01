@@ -114,6 +114,12 @@ const SCHEMA_STATEMENTS = [
     status TEXT DEFAULT 'ACTIVE',
     ai_summary TEXT,
     health_probe TEXT,
+    detected_at INTEGER,
+    mitigated_at INTEGER,
+    recovered_at INTEGER,
+    mttm_ms INTEGER DEFAULT 0,
+    mttr_ms INTEGER DEFAULT 0,
+    playbook_duration_ms INTEGER DEFAULT 0,
     created_at INTEGER NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS attacker_profiles (
@@ -188,7 +194,13 @@ async function migrateSchema() {
     ]),
     ensureMissingColumns('ddos_incidents', [
       { name: 'server_id', type: "TEXT DEFAULT 'local-host'" },
-      { name: 'server_ip', type: "TEXT DEFAULT '127.0.0.1'" }
+      { name: 'server_ip', type: "TEXT DEFAULT '127.0.0.1'" },
+      { name: 'detected_at', type: 'INTEGER' },
+      { name: 'mitigated_at', type: 'INTEGER' },
+      { name: 'recovered_at', type: 'INTEGER' },
+      { name: 'mttm_ms', type: 'INTEGER DEFAULT 0' },
+      { name: 'mttr_ms', type: 'INTEGER DEFAULT 0' },
+      { name: 'playbook_duration_ms', type: 'INTEGER DEFAULT 0' }
     ])
   ]);
 
@@ -240,7 +252,8 @@ const DEFAULT_SETTINGS = [
   ['probe_interval_seconds', '10'],
   ['offline_timeout_seconds', '25'],
   ['closed_loop_mode', 'auto'],
-  ['netdata_host', 'http://localhost:19999']
+  ['netdata_host', 'http://localhost:19999'],
+  ['gemini_api_key', '']
 ];
 
 async function seedDefaultSettings() {
@@ -510,19 +523,41 @@ const DB = {
     const ai_summary = data.ai_summary || '';
     const health_probe = typeof data.health_probe === 'object' ? JSON.stringify(data.health_probe) : (data.health_probe || '');
     const created_at = data.created_at || Date.now();
+    const detected_at = data.detected_at !== undefined ? data.detected_at : created_at;
+    const mitigated_at = data.mitigated_at !== undefined ? data.mitigated_at : (status === 'SELF_HEALED' ? Date.now() : null);
+    const recovered_at = data.recovered_at !== undefined ? data.recovered_at : null;
+    const mttm_ms = data.mttm_ms !== undefined
+      ? Math.max(0, Number(data.mttm_ms) || 0)
+      : (mitigated_at && detected_at ? Math.max(0, mitigated_at - detected_at) : 0);
+    const mttr_ms = data.mttr_ms !== undefined
+      ? Math.max(0, Number(data.mttr_ms) || 0)
+      : (recovered_at && detected_at ? Math.max(0, recovered_at - detected_at) : 0);
+    const playbook_duration_ms = Math.max(0, Number(data.playbook_duration_ms) || 0);
 
     const batchStmts = [
       {
-        sql: `INSERT INTO ddos_incidents (incident_id, server_id, server_ip, attack_type, mitigation_level, confidence_score, status, ai_summary, health_probe, created_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        sql: `INSERT INTO ddos_incidents (
+                incident_id, server_id, server_ip, attack_type, mitigation_level, confidence_score,
+                status, ai_summary, health_probe, detected_at, mitigated_at, recovered_at,
+                mttm_ms, mttr_ms, playbook_duration_ms, created_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               ON CONFLICT(incident_id) DO UPDATE SET
                 server_id = excluded.server_id,
                 server_ip = excluded.server_ip,
                 status = excluded.status,
                 mitigation_level = excluded.mitigation_level,
                 ai_summary = excluded.ai_summary,
-                health_probe = excluded.health_probe`,
-        args: [incident_id, server_id, server_ip, attack_type, mitigation_level, confidence_score, status, ai_summary, health_probe, created_at]
+                health_probe = excluded.health_probe,
+                mitigated_at = COALESCE(excluded.mitigated_at, ddos_incidents.mitigated_at),
+                recovered_at = COALESCE(excluded.recovered_at, ddos_incidents.recovered_at),
+                mttm_ms = CASE WHEN excluded.mttm_ms > 0 THEN excluded.mttm_ms ELSE ddos_incidents.mttm_ms END,
+                mttr_ms = CASE WHEN excluded.mttr_ms > 0 THEN excluded.mttr_ms ELSE ddos_incidents.mttr_ms END,
+                playbook_duration_ms = CASE WHEN excluded.playbook_duration_ms > 0 THEN excluded.playbook_duration_ms ELSE ddos_incidents.playbook_duration_ms END`,
+        args: [
+          incident_id, server_id, server_ip, attack_type, mitigation_level, confidence_score,
+          status, ai_summary, health_probe, detected_at, mitigated_at, recovered_at,
+          mttm_ms, mttr_ms, playbook_duration_ms, created_at
+        ]
       },
       {
         sql: 'DELETE FROM attacker_profiles WHERE incident_id = ?',
@@ -804,6 +839,79 @@ const DB = {
       FROM attacker_profiles
       ORDER BY created_at DESC
     `);
+  },
+
+  async getIncidentsForExport() {
+    return queryAll(`
+      SELECT
+        id, incident_id, server_id, server_ip, attack_type, mitigation_level,
+        confidence_score, status, detected_at, mitigated_at, recovered_at,
+        mttm_ms, mttr_ms, playbook_duration_ms, created_at
+      FROM ddos_incidents
+      ORDER BY created_at DESC
+    `);
+  },
+
+  async markLatestIncidentRecovered(recoveredAt = Date.now()) {
+    const latest = await queryGet(`
+      SELECT id, incident_id, detected_at, created_at
+      FROM ddos_incidents
+      WHERE recovered_at IS NULL AND status != 'NORMAL'
+      ORDER BY created_at DESC
+      LIMIT 1
+    `);
+    if (!latest) return null;
+
+    const startTs = Number(latest.detected_at || latest.created_at || recoveredAt);
+    const mttrMs = Math.max(0, recoveredAt - startTs);
+    await queryRun(
+      `UPDATE ddos_incidents SET recovered_at = ?, mttr_ms = ? WHERE id = ?`,
+      [recoveredAt, mttrMs, latest.id]
+    );
+    return { incident_id: latest.incident_id, recovered_at: recoveredAt, mttr_ms: mttrMs };
+  },
+
+  async getEvaluationSummary() {
+    const [timingAgg, byVector, byDevice, attTotal] = await Promise.all([
+      queryGet(`
+        SELECT
+          COUNT(*) AS total_incidents,
+          SUM(CASE WHEN mttm_ms > 0 THEN 1 ELSE 0 END) AS measured_mttm_count,
+          ROUND(AVG(CASE WHEN mttm_ms > 0 THEN mttm_ms END), 1) AS avg_mttm_ms,
+          MIN(CASE WHEN mttm_ms > 0 THEN mttm_ms END) AS min_mttm_ms,
+          MAX(CASE WHEN mttm_ms > 0 THEN mttm_ms END) AS max_mttm_ms,
+          SUM(CASE WHEN mttr_ms > 0 THEN 1 ELSE 0 END) AS measured_mttr_count,
+          ROUND(AVG(CASE WHEN mttr_ms > 0 THEN mttr_ms END), 1) AS avg_mttr_ms,
+          ROUND(AVG(CASE WHEN playbook_duration_ms > 0 THEN playbook_duration_ms END), 1) AS avg_playbook_ms
+        FROM ddos_incidents
+      `),
+      queryAll(`
+        SELECT attack_type, mitigation_level, COUNT(*) AS count,
+               ROUND(AVG(CASE WHEN mttm_ms > 0 THEN mttm_ms END), 1) AS avg_mttm_ms,
+               ROUND(AVG(CASE WHEN mttr_ms > 0 THEN mttr_ms END), 1) AS avg_mttr_ms
+        FROM ddos_incidents
+        GROUP BY attack_type, mitigation_level
+        ORDER BY count DESC
+      `),
+      this.getDeviceStats(),
+      queryGet('SELECT COUNT(*) AS total_profiles, COUNT(DISTINCT ip_address) AS unique_ips, COALESCE(SUM(request_count), 0) AS total_requests FROM attacker_profiles')
+    ]);
+
+    return {
+      total_incidents: Number(timingAgg?.total_incidents || 0),
+      total_attacker_profiles: Number(attTotal?.total_profiles || 0),
+      unique_attacker_ips: Number(attTotal?.unique_ips || 0),
+      total_malicious_requests: Number(attTotal?.total_requests || 0),
+      measured_mttm_count: Number(timingAgg?.measured_mttm_count || 0),
+      avg_mttm_ms: Number(timingAgg?.avg_mttm_ms || 0),
+      min_mttm_ms: Number(timingAgg?.min_mttm_ms || 0),
+      max_mttm_ms: Number(timingAgg?.max_mttm_ms || 0),
+      measured_mttr_count: Number(timingAgg?.measured_mttr_count || 0),
+      avg_mttr_ms: Number(timingAgg?.avg_mttr_ms || 0),
+      avg_playbook_ms: Number(timingAgg?.avg_playbook_ms || 0),
+      by_attack_vector: byVector,
+      by_device_os: byDevice.distribution
+    };
   },
 
   async getDdosSummaryStats() {

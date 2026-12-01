@@ -43,14 +43,21 @@ USER_AGENTS = {
     "Android": [
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
         "Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Mobile Safari/537.36"
+    ],
+    "iOS": [
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1",
+        "Mozilla/5.0 (iPad; CPU OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1"
     ]
 }
 
 FORCE_ANDROID = False
+FORCE_OS = ""
 
 
 def detect_platform_os():
-    """Detect Android / Termux reliably instead of falling back to generic Linux."""
+    """Detect Android / Termux / forced OS reliably instead of falling back blindly."""
+    if FORCE_OS:
+        return FORCE_OS
     if (
         FORCE_ANDROID
         or "ANDROID_ROOT" in os.environ
@@ -608,10 +615,16 @@ if __name__ == "__main__":
     parser.add_argument("--duration", type=int, default=30, help="Durasi serangan dalam detik")
     parser.add_argument("--threads", type=int, default=8, help="Jumlah thread konkurensi")
     parser.add_argument("--android", action="store_true", help="Paksa profil perangkat Android (Termux Mobile)")
+    parser.add_argument("--ios", action="store_true", help="Paksa profil perangkat iOS (iPhone / iPad)")
+    parser.add_argument("--device", type=str, default="", help="Override OS profil (Windows/Darwin/Linux/Android/iOS)")
     args = parser.parse_args()
 
     if args.android:
         FORCE_ANDROID = True
+    if args.ios:
+        FORCE_OS = "iOS"
+    if args.device:
+        FORCE_OS = args.device.strip()
 
     # If run without arguments, open friendly interactive console
     if len(sys.argv) == 1:

@@ -21,6 +21,7 @@ const NetdataService = require('./services/netdata');
 const AnsibleRunner = require('./services/ansible_runner');
 const TailscaleBridge = require('./services/tailscale_bridge');
 const ForensicExtractor = require('./services/forensic_extractor');
+const AIAnalyst = require('./services/ai_analyst');
 
 const isServerless = Boolean(
   process.env.NETLIFY ||
@@ -299,8 +300,28 @@ async function requireAdminAuth(req, res, next) {
 // AUTHENTICATION ROUTES
 // ----------------------------------------------------
 
-// Admin Sign In
+const loginAttempts = new Map();
+const LOGIN_MAX_FAILS = parseInt(process.env.LOGIN_MAX_FAILS, 10) || 5;
+const LOGIN_WINDOW_MS = parseInt(process.env.LOGIN_WINDOW_MS, 10) || (5 * 60 * 1000);
+
+// Admin Sign In (with brute-force protection)
 app.post('/api/auth/login', asyncHandler(async (req, res) => {
+  const clientIp = extractClientIp(req);
+  const now = Date.now();
+  const attempt = loginAttempts.get(clientIp);
+  if (attempt) {
+    if (now - attempt.firstFail > LOGIN_WINDOW_MS) {
+      loginAttempts.delete(clientIp);
+    } else if (attempt.count >= LOGIN_MAX_FAILS) {
+      const retryAfterSec = Math.max(1, Math.ceil((LOGIN_WINDOW_MS - (now - attempt.firstFail)) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
+      return res.status(429).json({
+        error: `Terlalu banyak percobaan login gagal. Coba lagi dalam ${retryAfterSec} detik.`,
+        retry_after_seconds: retryAfterSec
+      });
+    }
+  }
+
   const { username, password } = req.body;
   if (!username || !password) {
     return res.status(400).json({ error: 'Username dan Password wajib diisi' });
@@ -308,9 +329,13 @@ app.post('/api/auth/login', asyncHandler(async (req, res) => {
 
   const user = await DB.authenticateAdmin(username.trim(), password);
   if (!user) {
+    const cur = loginAttempts.get(clientIp) || { count: 0, firstFail: now };
+    cur.count += 1;
+    loginAttempts.set(clientIp, cur);
     return res.status(401).json({ error: 'Username atau Password salah' });
   }
 
+  loginAttempts.delete(clientIp);
   const session = await DB.createAdminSession(user.username);
   res.json({
     success: true,
@@ -558,12 +583,13 @@ app.post('/api/settings', requireAdminAuth, asyncHandler(async (req, res) => {
     'probe_interval_seconds',
     'offline_timeout_seconds',
     'closed_loop_mode',
-    'netdata_host'
+    'netdata_host',
+    'gemini_api_key'
   ];
 
   for (const [key, val] of Object.entries(req.body)) {
     if (allowedKeys.includes(key)) {
-      if (key === 'telegram_bot_token' && (!val || val.includes('...'))) continue;
+      if ((key === 'telegram_bot_token' || key === 'gemini_api_key') && (!val || String(val).includes('...'))) continue;
       await DB.setSetting(key, val);
     }
   }
@@ -697,6 +723,11 @@ app.get('/api/ddos/stats', asyncHandler(async (req, res) => {
   res.json(await DB.getDdosSummaryStats());
 }));
 
+// 6b. Get Empirical Thesis Evaluation Summary (MTTM, MTTR, Vector/Device Breakdown)
+app.get('/api/ddos/evaluation-summary', asyncHandler(async (req, res) => {
+  res.json(await DB.getEvaluationSummary());
+}));
+
 // 7. Toggle / Set Closed-Loop Automation Mode (Auto vs Manual)
 app.post('/api/ddos/mode', requireAdminAuth, asyncHandler(async (req, res) => {
   const { mode } = req.body;
@@ -720,25 +751,56 @@ app.post('/api/ddos/mitigate', requireAdminAuth, asyncHandler(async (req, res) =
   const serverName = targetServer ? targetServer.name : 'Target Server Node';
   const attackType = req.body.attack_type || (level === 1 ? 'Layer 3 ICMP Flood' : level === 2 ? 'Layer 4 TCP SYN Flood' : 'Layer 7 HTTP Flood');
 
+  const detectedAt = Date.now();
   const execResult = await AnsibleRunner.executeMitigation(level, {
     targetHost: targetIp,
     serverName: serverName,
     serverId: serverId
   });
+  const mitigatedAt = Date.now();
+  const mttmMs = Math.max(1, mitigatedAt - detectedAt);
+  const playbookDurationMs = execResult.duration_ms || mttmMs;
+
+  const incidentId = 'MIT-' + mitigatedAt.toString().slice(-6);
+  const analysis = await AIAnalyst.analyzeIncident({
+    incidentId,
+    attackType,
+    level,
+    alarmName: 'manual_mitigation',
+    playbook: execResult.playbook,
+    attackers: [],
+    mttmMs,
+    playbookDurationMs
+  });
 
   // Record incident
   const inc = await DB.saveDdosIncident({
-    incident_id: 'MIT-' + Date.now().toString().slice(-6),
+    incident_id: incidentId,
     server_id: serverId,
     server_ip: targetIp,
     attack_type: attackType,
     mitigation_level: level,
     confidence_score: 99.8,
     status: 'SELF_HEALED',
-    ai_summary: `Mitigasi Level ${level} berhasil dijalankan via Ansible (${execResult.playbook}) ke node ${serverName}. Aturan keamanan aktif.`,
+    ai_summary: analysis.summary,
     health_probe: { status: 'HEALTHY', http_code: 200, response_time_ms: 22 },
+    detected_at: detectedAt,
+    mitigated_at: mitigatedAt,
+    mttm_ms: mttmMs,
+    playbook_duration_ms: playbookDurationMs,
     attackers: []
   });
+
+  Notifier.sendDdosAlert({
+    incidentId,
+    serverName,
+    attackType,
+    level,
+    status: 'SELF_HEALED',
+    attackersCount: 0,
+    mttmMs,
+    aiSummary: analysis.summary
+  }).catch(() => {});
 
   broadcast({
     type: 'ddos_mitigation_triggered',
@@ -749,7 +811,7 @@ app.post('/api/ddos/mitigate', requireAdminAuth, asyncHandler(async (req, res) =
       target_ip: targetIp,
       incident: inc,
       execution: execResult,
-      timestamp: Date.now()
+      timestamp: mitigatedAt
     }
   });
 
@@ -769,6 +831,16 @@ app.post('/api/ddos/recovery', requireAdminAuth, asyncHandler(async (req, res) =
     serverName: serverName,
     serverId: serverId
   });
+  await DB.markLatestIncidentRecovered(Date.now());
+  Notifier.sendDdosAlert({
+    incidentId: 'RECOVERY',
+    serverName,
+    attackType: 'Recovery Normalization',
+    level: 0,
+    status: 'NORMAL',
+    attackersCount: 0,
+    aiSummary: `Seluruh aturan mitigasi sementara pada [${serverName}] dinormalisasi ke Level 0.`
+  }).catch(() => {});
 
   broadcast({
     type: 'ddos_status_reset',
@@ -781,6 +853,7 @@ app.post('/api/ddos/recovery', requireAdminAuth, asyncHandler(async (req, res) =
 // 10. Backward-compatible reset endpoint
 app.post('/api/ddos/reset', asyncHandler(async (req, res) => {
   const recoveryResult = await AnsibleRunner.executeRecovery();
+  await DB.markLatestIncidentRecovered(Date.now());
   broadcast({
     type: 'ddos_status_reset',
     data: { status: 'NORMAL', mitigation_level: 0, timestamp: Date.now() }
@@ -986,9 +1059,43 @@ app.post('/api/ddos/simulate', requireAdminAuth, asyncHandler(async (req, res) =
   });
 }));
 
-// 13. Export Forensic Logs (CSV / JSON)
+// 13. Export Forensic & Incident Evaluation Logs (CSV / JSON)
 app.get('/api/ddos/export', asyncHandler(async (req, res) => {
   const format = req.query.format || 'csv';
+  const dataset = req.query.dataset || 'attackers';
+  const escapeCsv = (val) => {
+    if (val === null || val === undefined) return '""';
+    const s = String(val).replace(/"/g, '""');
+    return `"${s}"`;
+  };
+
+  if (dataset === 'incidents') {
+    const incData = await DB.getIncidentsForExport();
+    if (format === 'json') {
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Content-Disposition', 'attachment; filename="evaluasi_insiden_mttm_mttr.json"');
+      return res.send(JSON.stringify(incData, null, 2));
+    }
+    const incHeaders = [
+      'ID', 'Incident ID', 'Server ID', 'Server IP', 'Jenis Serangan', 'Level Mitigasi',
+      'Confidence', 'Status', 'Detected At (ms)', 'Mitigated At (ms)', 'Recovered At (ms)',
+      'MTTM (ms)', 'MTTR (ms)', 'Playbook Duration (ms)', 'Created At (ms)'
+    ];
+    const incRows = [incHeaders.map(escapeCsv).join(',')];
+    for (const r of incData) {
+      incRows.push([
+        escapeCsv(r.id), escapeCsv(r.incident_id), escapeCsv(r.server_id), escapeCsv(r.server_ip),
+        escapeCsv(r.attack_type), escapeCsv(r.mitigation_level), escapeCsv(r.confidence_score),
+        escapeCsv(r.status), escapeCsv(r.detected_at), escapeCsv(r.mitigated_at),
+        escapeCsv(r.recovered_at), escapeCsv(r.mttm_ms), escapeCsv(r.mttr_ms),
+        escapeCsv(r.playbook_duration_ms), escapeCsv(r.created_at)
+      ].join(','));
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="evaluasi_insiden_mttm_mttr.csv"');
+    return res.send('\uFEFF' + incRows.join('\r\n'));
+  }
+
   const data = await DB.getAllAttackersForExport();
 
   if (format === 'json') {
@@ -1018,12 +1125,6 @@ app.get('/api/ddos/export', asyncHandler(async (req, res) => {
     'Tindakan Mitigasi',
     'User Agent'
   ];
-
-  const escapeCsv = (val) => {
-    if (val === null || val === undefined) return '""';
-    const s = String(val).replace(/"/g, '""');
-    return `"${s}"`;
-  };
 
   const csvRows = [headers.map(escapeCsv).join(',')];
 
@@ -1119,6 +1220,19 @@ app.all('/api/target', asyncHandler(async (req, res) => {
 
   if (result.blocked) {
     if (result.newlyTriggered) {
+      const cloudSummary = `Cloud Guard memblokir IP ${ip} (${classInfo.os}) dengan ${result.count} req/${Math.round(windowMs / 1000)}s.`;
+      Notifier.sendDdosAlert({
+        incidentId: result.incidentId,
+        serverName: 'Cloud Edge Guard (Netlify)',
+        attackType: 'Layer 7 HTTP Request Flood (Cloud Edge Guard)',
+        level: 3,
+        status: 'SELF_HEALED',
+        attackersCount: 1,
+        topIp: ip,
+        mttmMs: 0,
+        aiSummary: cloudSummary
+      }).catch(() => {});
+
       broadcast({
         type: 'ddos_incident_alert',
         data: {
@@ -1127,7 +1241,7 @@ app.all('/api/target', asyncHandler(async (req, res) => {
           mitigation_level: 3,
           status: 'SELF_HEALED',
           attackers_count: 1,
-          ai_summary: `Cloud Guard memblokir IP ${ip} (${classInfo.os}) dengan ${result.count} req/${Math.round(windowMs / 1000)}s.`,
+          ai_summary: cloudSummary,
           mode: 'auto',
           timestamp: Date.now()
         }
@@ -1176,6 +1290,77 @@ app.get('/agent/portable_worker.py', (req, res) => {
   res.sendFile(found);
 });
 
+// Zero-install multi-platform attack script for Android Termux, Linux, macOS, and iOS iSH (uses curl only)
+app.get('/attack.sh', (req, res) => {
+  const host = req.get('host');
+  const proto = req.headers['x-forwarded-proto'] || req.protocol;
+  const defaultTarget = `${proto}://${host}/api/target`;
+  const targetUrl = (req.query.target || defaultTarget).replace(/['"\s]/g, '');
+  const count = Math.min(200, Math.max(15, parseInt(req.query.count, 10) || 25));
+
+  const script = `#!/usr/bin/env bash
+TARGET_URL="\${1:-${targetUrl}}"
+COUNT="\${2:-${count}}"
+UA="Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36"
+OS_NAME="$(uname -s 2>/dev/null || echo Linux)"
+if [ -n "\${ANDROID_ROOT:-}" ] || [ -d "/data/data/com.termux" ]; then
+  UA="Mozilla/5.0 (Linux; Android 14; Termux Mobile) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36"
+elif [ "$OS_NAME" = "Darwin" ]; then
+  UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 14_4) AppleWebKit/605.1.15 Version/17.4 Safari/605.1.15"
+elif [ "$OS_NAME" = "Linux" ]; then
+  UA="Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0"
+fi
+echo "=========================================================="
+echo " ServerPulse Universal Device Tester (Zero-Install cURL)"
+echo " Target : $TARGET_URL"
+echo " Requests: $COUNT | OS Profile: $OS_NAME"
+echo "=========================================================="
+OK=0; BLK=0
+for i in $(seq 1 "$COUNT"); do
+  CODE=$(curl -s -o /dev/null -w "%{http_code}" -A "$UA" --max-time 5 "$TARGET_URL" || echo 000)
+  if [ "$CODE" = "200" ]; then OK=$((OK+1));
+  elif [ "$CODE" = "429" ] || [ "$CODE" = "503" ]; then BLK=$((BLK+1)); fi
+  printf "\\r [%s/%s] HTTP 200: %s | Blocked (429/503): %s" "$i" "$COUNT" "$OK" "$BLK"
+  sleep 0.12
+done
+echo ""
+echo "Selesai! Cek dashboard Cyber-SOC untuk melihat IP & perangkat Anda tercatat."
+`;
+  res.setHeader('Content-Type', 'text/x-shellscript');
+  res.send(script);
+});
+
+// Zero-install attack script for any Windows 10/11 PC (PowerShell native, no Python required)
+app.get('/attack.ps1', (req, res) => {
+  const host = req.get('host');
+  const proto = req.headers['x-forwarded-proto'] || req.protocol;
+  const defaultTarget = `${proto}://${host}/api/target`;
+  const targetUrl = (req.query.target || defaultTarget).replace(/['"\s]/g, '');
+  const count = Math.min(200, Math.max(15, parseInt(req.query.count, 10) || 25));
+
+  const psScript = `param(
+  [string]$TargetUrl = "${targetUrl}",
+  [int]$Count = ${count}
+)
+Write-Host "ServerPulse Windows Zero-Install Tester -> $TargetUrl ($Count req)" -ForegroundColor Cyan
+$ok = 0; $blk = 0
+for ($i = 1; $i -le $Count; $i++) {
+  try {
+    $res = Invoke-WebRequest -Uri $TargetUrl -Headers @{ "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edge/124.0" } -TimeoutSec 5 -UseBasicParsing
+    if ($res.StatusCode -eq 200) { $ok++ }
+  } catch {
+    if ($_.Exception.Response -and ($_.Exception.Response.StatusCode.value__ -in 429,503)) { $blk++ }
+  }
+  Write-Host "\r [$i/$Count] HTTP 200: $ok | Blocked (429/503): $blk" -NoNewline
+  Start-Sleep -Milliseconds 120
+}
+Write-Host ""
+Write-Host "Selesai! Cek dashboard Cyber-SOC untuk melihat hasil penangkapan IP." -ForegroundColor Green
+`;
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.send(psScript);
+});
+
 // ----------------------------------------------------
 // UNIVERSAL NETDATA WEBHOOK RECEIVER (PUSH-BASED SELF-HEALING)
 // ----------------------------------------------------
@@ -1205,17 +1390,31 @@ app.post('/webhook', asyncHandler(async (req, res) => {
       attackType = 'Layer 3 Packet Surge';
     }
 
-    // Trigger mitigation
+    // Trigger mitigation & measure empirical MTTM
+    const detectedAt = Date.now();
     const execResult = await AnsibleRunner.executeMitigation(level, {
       targetHost: host,
       serverName: host
     });
+    const mitigatedAt = Date.now();
+    const mttmMs = Math.max(1, mitigatedAt - detectedAt);
+    const playbookDurationMs = execResult.duration_ms || mttmMs;
 
-    const incidentId = 'WH-' + Date.now().toString().slice(-6);
+    const incidentId = 'WH-' + mitigatedAt.toString().slice(-6);
     const capturedAttackers = await extractRealAttackers({
       attackType,
       actionTaken: 'BLOCKED_IPSET',
       serverId: 'node-nginx-wsl'
+    });
+    const analysis = await AIAnalyst.analyzeIncident({
+      incidentId,
+      attackType,
+      level,
+      alarmName,
+      playbook: execResult.playbook,
+      attackers: capturedAttackers,
+      mttmMs,
+      playbookDurationMs
     });
 
     await DB.saveDdosIncident({
@@ -1226,10 +1425,26 @@ app.post('/webhook', asyncHandler(async (req, res) => {
       mitigation_level: level,
       confidence_score: 99.6,
       status: 'SELF_HEALED',
-      ai_summary: `Netdata Webhook mendeteksi alarm '${alarmName}' (${status}). Closed-Loop secara otonom mengeksekusi ${execResult.playbook}.`,
+      ai_summary: analysis.summary,
       health_probe: { status: 'HEALTHY', http_code: 200, response_time_ms: 18 },
+      detected_at: detectedAt,
+      mitigated_at: mitigatedAt,
+      mttm_ms: mttmMs,
+      playbook_duration_ms: playbookDurationMs,
       attackers: capturedAttackers
     });
+
+    Notifier.sendDdosAlert({
+      incidentId,
+      serverName: host,
+      attackType,
+      level,
+      status: 'SELF_HEALED',
+      attackersCount: capturedAttackers.length,
+      topIp: capturedAttackers[0]?.ip || null,
+      mttmMs,
+      aiSummary: analysis.summary
+    }).catch(() => {});
 
     broadcast({
       type: 'ddos_incident_alert',
@@ -1239,21 +1454,31 @@ app.post('/webhook', asyncHandler(async (req, res) => {
         mitigation_level: level,
         status: 'SELF_HEALED',
         attackers_count: capturedAttackers.length,
-        ai_summary: `Mitigasi Level ${level} otomatis aktif melalui Webhook Netdata.`,
+        ai_summary: analysis.summary,
         mode: 'auto',
-        timestamp: Date.now()
+        timestamp: mitigatedAt
       }
     });
 
-    return res.status(200).json({ success: true, mode: 'auto', level, playbook: execResult.playbook });
+    return res.status(200).json({ success: true, mode: 'auto', level, playbook: execResult.playbook, mttm_ms: mttmMs });
   } else if (status === 'CLEAR' || status === 'NORMAL' || status === 'RECOVERED') {
     // Normalization / Recovery
     await AnsibleRunner.executeRecovery({ targetHost: host });
+    const recMeta = await DB.markLatestIncidentRecovered(Date.now());
+    Notifier.sendDdosAlert({
+      incidentId: recMeta?.incident_id || 'RECOVERY',
+      serverName: host,
+      attackType: 'Recovery Normalization',
+      level: 0,
+      status: 'NORMAL',
+      mttmMs: recMeta?.mttr_ms || 0,
+      aiSummary: `Infrastruktur [${host}] pulih ke status NORMAL via playbook_recovery.yml.`
+    }).catch(() => {});
     broadcast({
       type: 'ddos_status_reset',
       data: { status: 'NORMAL', mitigation_level: 0, timestamp: Date.now() }
     });
-    return res.status(200).json({ success: true, mode: 'recovery', status: 'NORMAL' });
+    return res.status(200).json({ success: true, mode: 'recovery', status: 'NORMAL', mttr_ms: recMeta?.mttr_ms || 0 });
   }
 
   res.status(200).json({ success: true, received: true });
@@ -1288,13 +1513,27 @@ function startBackgroundObserver() {
           if (topAlarm.level > stats.current_defense_level || stats.current_status !== 'SELF_HEALED') {
             console.log(`[Closed-Loop Auto] Alarm Netdata terdeteksi: ${topAlarm.name} (Level ${topAlarm.level}). Memicu mitigasi otomatis...`);
 
-            await AnsibleRunner.executeMitigation(topAlarm.level);
+            const detectedAt = Date.now();
+            const execResult = await AnsibleRunner.executeMitigation(topAlarm.level);
+            const mitigatedAt = Date.now();
+            const mttmMs = Math.max(1, mitigatedAt - detectedAt);
+            const playbookDurationMs = execResult.duration_ms || mttmMs;
 
-            const incidentId = 'AUTO-' + now.toString().slice(-6);
+            const incidentId = 'AUTO-' + mitigatedAt.toString().slice(-6);
             const capturedAttackers = await extractRealAttackers({
               attackType: topAlarm.type,
               actionTaken: 'BLOCKED_IPSET',
               serverId: 'node-nginx-wsl'
+            });
+            const analysis = await AIAnalyst.analyzeIncident({
+              incidentId,
+              attackType: topAlarm.type,
+              level: topAlarm.level,
+              alarmName: topAlarm.name,
+              playbook: execResult.playbook,
+              attackers: capturedAttackers,
+              mttmMs,
+              playbookDurationMs
             });
 
             await DB.saveDdosIncident({
@@ -1304,10 +1543,26 @@ function startBackgroundObserver() {
               mitigation_level: topAlarm.level,
               confidence_score: 99.5,
               status: 'SELF_HEALED',
-              ai_summary: `Alarm Netdata '${topAlarm.name}' memicu mitigasi mandiri Level ${topAlarm.level}. Ansible berhasil menormalkan infrastruktur.`,
+              ai_summary: analysis.summary,
               health_probe: { status: 'HEALTHY', http_code: 200, response_time_ms: 19 },
+              detected_at: detectedAt,
+              mitigated_at: mitigatedAt,
+              mttm_ms: mttmMs,
+              playbook_duration_ms: playbookDurationMs,
               attackers: capturedAttackers
             });
+
+            Notifier.sendDdosAlert({
+              incidentId,
+              serverName: 'node-nginx-wsl',
+              attackType: topAlarm.type,
+              level: topAlarm.level,
+              status: 'SELF_HEALED',
+              attackersCount: capturedAttackers.length,
+              topIp: capturedAttackers[0]?.ip || null,
+              mttmMs,
+              aiSummary: analysis.summary
+            }).catch(() => {});
 
             broadcast({
               type: 'ddos_incident_alert',
@@ -1317,9 +1572,9 @@ function startBackgroundObserver() {
                 mitigation_level: topAlarm.level,
                 status: 'SELF_HEALED',
                 attackers_count: capturedAttackers.length,
-                ai_summary: `Otomatis termitigasi oleh Closed-Loop Engine via Playbook Level ${topAlarm.level}.`,
+                ai_summary: analysis.summary,
                 mode: 'auto',
-                timestamp: now
+                timestamp: mitigatedAt
               }
             });
           }
@@ -1374,6 +1629,16 @@ function startBackgroundObserver() {
             hasObservedNetdataAlarm = false;
             console.log(`[Closed-Loop Self-Healing] Kondisi lalu lintas tenang terkonfirmasi (3x cek). Memulihkan infrastruktur ke status NORMAL via playbook_recovery.yml...`);
             await AnsibleRunner.executeRecovery();
+            const recMeta = await DB.markLatestIncidentRecovered(Date.now());
+            Notifier.sendDdosAlert({
+              incidentId: recMeta?.incident_id || 'RECOVERY',
+              serverName: 'node-nginx-wsl',
+              attackType: 'Recovery Normalization',
+              level: 0,
+              status: 'NORMAL',
+              mttmMs: recMeta?.mttr_ms || 0,
+              aiSummary: 'Lalu lintas kembali tenang selama 3 siklus berturut-turut. Pertahanan dinormalisasi ke Level 0.'
+            }).catch(() => {});
             broadcast({
               type: 'ddos_status_reset',
               data: { status: 'NORMAL', mitigation_level: 0, timestamp: now }

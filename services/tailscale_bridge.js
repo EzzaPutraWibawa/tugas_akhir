@@ -5,11 +5,13 @@
  */
 
 const net = require('net');
+const os = require('os');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
 let tailscaleIp = null;
+let detectedLanIps = [];
 let bridgeServers = [];
 let activeBindings = [];
 let isBridgeActive = false;
@@ -135,13 +137,40 @@ function bindListener(bindIp, targetPort, localPort, label) {
   }
 }
 
+function detectLanIps() {
+  const result = [];
+  const virtualPattern = /(wsl|vethernet|virtualbox|vmware|hyper-v|docker|loopback|tailscale)/i;
+  const ifaces = os.networkInterfaces();
+  for (const [name, addrs] of Object.entries(ifaces)) {
+    if (virtualPattern.test(name) || !Array.isArray(addrs)) continue;
+    for (const info of addrs) {
+      if (!info || info.internal || info.family !== 'IPv4') continue;
+      const ip = info.address;
+      if (
+        !ip ||
+        ip.startsWith('127.') ||
+        ip.startsWith('169.254.') ||
+        ip.startsWith('100.') ||
+        ip.startsWith('192.168.56.') ||
+        ip.startsWith('172.31.')
+      ) {
+        continue;
+      }
+      result.push(ip);
+    }
+  }
+  return Array.from(new Set(result));
+}
+
 function startBridge(targetPort = 80, localPort = 80) {
   stopBridge();
   tailscaleIp = detectTailscaleIp();
-  const lanIp = (process.env.BRIDGE_LAN_IP || '').trim();
+  detectedLanIps = detectLanIps();
+  const explicitLanIp = (process.env.BRIDGE_LAN_IP || '').trim();
+  const lanTargets = explicitLanIp ? Array.from(new Set([explicitLanIp, ...detectedLanIps])) : detectedLanIps;
 
-  if (!tailscaleIp && !lanIp) {
-    console.log('[Tailscale Bridge] Interface Tailscale tidak terdeteksi. Berjalan dalam mode Localhost.');
+  if (!tailscaleIp && lanTargets.length === 0) {
+    console.log('[Ingress Bridge] Tidak ada interface Tailscale maupun LAN aktif. Berjalan dalam mode Localhost.');
     return { active: false, ip: null };
   }
 
@@ -155,25 +184,34 @@ function startBridge(targetPort = 80, localPort = 80) {
     } catch (_) {}
   }
 
-  if (lanIp && lanIp !== '127.0.0.1' && lanIp !== tailscaleIp) {
-    bindListener(lanIp, targetPort, localPort, 'LAN / Hotspot Bridge');
+  for (const lanIp of lanTargets) {
+    if (lanIp && lanIp !== '127.0.0.1' && lanIp !== tailscaleIp) {
+      bindListener(lanIp, targetPort, localPort, 'WiFi/LAN Bridge');
+    }
   }
 
-  return { active: true, ip: tailscaleIp || lanIp, port: targetPort };
+  return { active: true, ip: tailscaleIp || lanTargets[0], lan_ips: lanTargets, port: targetPort };
 }
 
 function getStatus() {
   if (!tailscaleIp) {
     tailscaleIp = detectTailscaleIp();
   }
+  if (detectedLanIps.length === 0) {
+    detectedLanIps = detectLanIps();
+  }
+  const targetUrls = activeBindings.map((b) => `http://${b.replace(/:80$/, '')}`);
   return {
     installed: !!tailscaleIp,
     active: isBridgeActive,
     ip: tailscaleIp || null,
+    lan_ips: [...detectedLanIps],
     bindings: [...activeBindings],
+    target_urls: targetUrls,
+    cloud_target_url: 'https://tugas-akhir-113.netlify.app/api/target',
     target_bridge: isBridgeActive ? `${tailscaleIp || activeBindings[0]}:80 -> 127.0.0.1:80` : null,
     dashboard_url: tailscaleIp ? `http://${tailscaleIp}:3000` : null,
-    target_url: tailscaleIp ? `http://${tailscaleIp}:80` : null
+    target_url: tailscaleIp ? `http://${tailscaleIp}:80` : (targetUrls[0] || null)
   };
 }
 
@@ -194,6 +232,7 @@ process.on('exit', () => {
 
 module.exports = {
   detectTailscaleIp,
+  detectLanIps,
   startBridge,
   stopBridge,
   getStatus,

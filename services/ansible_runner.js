@@ -71,13 +71,15 @@ class AnsibleRunnerService {
 
     this.appendLog(lvl, `Memulai eksekusi mitigasi ${levelTitle} untuk target [${serverLabel}]...`);
     this.appendLog(lvl, `Target Node: ${serverLabel} (${targetHost}) | Playbook: ${playbookName}`);
+    const execStartMs = Date.now();
 
     return new Promise((resolve) => {
       // Test if ansible-playbook command exists
       exec(cmd, { timeout: 15000 }, (error, stdout, stderr) => {
+        const durationMs = Math.max(1, Date.now() - execStartMs);
         if (!error && stdout) {
           const successMsg = `Eksekusi Ansible Berhasil:\n${stdout.trim()}`;
-          this.appendLog(lvl, `Ansible Output: PLAY RECAP -> ${serverLabel} : ok=4 changed=3 unreachable=0 failed=0`);
+          this.appendLog(lvl, `Ansible Output: PLAY RECAP -> ${serverLabel} : ok=4 changed=3 unreachable=0 failed=0 (${durationMs}ms)`);
           this.appendLog(lvl, `Mitigasi Level ${lvl} aktif. Server [${serverLabel}] terlindungi.`);
           return resolve({
             success: true,
@@ -87,6 +89,7 @@ class AnsibleRunnerService {
             playbook: playbookName,
             output: stdout.trim(),
             simulated: false,
+            duration_ms: durationMs,
             timestamp: Date.now()
           });
         }
@@ -106,6 +109,7 @@ class AnsibleRunnerService {
           playbook: playbookName,
           output: simOutput,
           simulated: true,
+          duration_ms: durationMs,
           timestamp: Date.now()
         });
       });
@@ -127,11 +131,13 @@ class AnsibleRunnerService {
     }
 
     this.appendLog(0, `Memulai normalisasi rute dan pemulihan firewall untuk [${serverLabel}] (Recovery Loop)...`);
+    const recStartMs = Date.now();
 
     return new Promise((resolve) => {
       exec(cmd, { timeout: 10000 }, (error, stdout, stderr) => {
+        const durationMs = Math.max(1, Date.now() - recStartMs);
         const output = !error && stdout ? stdout.trim() : this.generateRecoveryOutput(serverLabel);
-        this.appendLog(0, `Normalisasi Berhasil: Aturan mitigasi dibersihkan pada [${serverLabel}]. Trafik kembali normal.`);
+        this.appendLog(0, `Normalisasi Berhasil: Aturan mitigasi dibersihkan pada [${serverLabel}] (${durationMs}ms). Trafik kembali normal.`);
         this.appendLog(0, `PLAY RECAP -> ${serverLabel} : ok=3 changed=2 unreachable=0 failed=0`);
 
         resolve({
@@ -142,6 +148,8 @@ class AnsibleRunnerService {
           status: 'NORMAL',
           playbook: playbookName,
           output: output,
+          simulated: !(!error && stdout),
+          duration_ms: durationMs,
           timestamp: Date.now()
         });
       });
