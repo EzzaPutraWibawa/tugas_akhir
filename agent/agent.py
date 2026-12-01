@@ -451,14 +451,24 @@ class ServerPulseAgent:
                 action = cmd.get("action")
                 level = int(cmd.get("level") or 0)
                 print(f"[REMOTE CMD] Menerima perintah '{action}' (Level {level}) dari Central Hub!")
-                if self.guard:
+                ack_result = {"action": action, "level": level, "host": platform.node()}
+                if action == "inspect":
+                    fresh = self.collect_metrics()
+                    self._hub_request("/api/metrics", fresh, method="POST")
+                    ack_result["metrics"] = {
+                        "cpu_percent": fresh["cpu_percent"],
+                        "memory_percent": fresh["memory_percent"],
+                        "disk_percent": fresh["disk_percent"],
+                        "top_processes_count": len(fresh.get("top_processes", []))
+                    }
+                elif self.guard:
                     if action == "recovery":
                         self.guard.reset_defense()
                     else:
                         self.guard.apply_manual_block(level)
                 self._hub_request(f"/api/node/commands/{cmd_id}/ack", {
                     "status": "COMPLETED",
-                    "result": {"action": action, "level": level, "host": platform.node()}
+                    "result": ack_result
                 })
         except Exception:
             pass

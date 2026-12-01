@@ -246,6 +246,11 @@
         <i class="fa-solid fa-gauge-high"></i> <span>Observabilitas Netdata</span>
       </button>
 
+      <button id="nav-fleet" onclick="switchTab('fleet')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 flex items-center gap-2 transition whitespace-nowrap">
+        <i class="fa-solid fa-server text-cyan-400"></i> <span>Dashboard Semua Server</span>
+        <span id="badge-fleet-alert" class="hidden px-2 py-0.5 bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-full text-[10px] font-bold">!</span>
+      </button>
+
       <button id="nav-ddos" onclick="switchTab('ddos')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 flex items-center gap-2 transition whitespace-nowrap">
         <i class="fa-solid fa-shield-virus text-rose-400"></i> <span>Forensik & Intel Penyerang</span>
         <span id="badge-ddos-level" class="hidden px-2 py-0.5 bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-full text-[10px] font-bold">L2</span>
@@ -956,8 +961,203 @@
       </div>
     </div>
 
+    <!-- ================================================================= -->
+    <!-- TAB 6: DEDICATED MULTI-SERVER FLEET & REMOTE INSPECTION DASHBOARD -->
+    <!-- ================================================================= -->
+    <div id="tab-fleet" class="hidden space-y-6">
+
+      <!-- Fleet Hero & Sweep Controls -->
+      <div class="glass-panel rounded-3xl p-6 border border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <span class="px-3 py-1 bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 rounded-full text-xs font-mono font-semibold inline-flex items-center gap-1.5 mb-2">
+            <i class="fa-solid fa-globe"></i> Central Multi-Server Monitoring & Remote Inspector
+          </span>
+          <h2 class="text-2xl font-extrabold text-white">Dashboard Keseluruhan Server Terkonfigurasi</h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-1">Pantau kesehatan semua node, jalankan pengecekan jarak jauh sekaligus, dan inspeksi kinerja & proses per server.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button id="btn-fleet-sweep" onclick="runFleetHealthSweep()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-lg shadow-emerald-600/20 flex items-center gap-2 transition active:scale-95">
+            <i id="icon-fleet-sweep" class="fa-solid fa-heart-pulse"></i> <span>Cek Seluruh Server Sekarang</span>
+          </button>
+          <button onclick="openAddServerModal()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white text-xs font-semibold shadow-lg flex items-center gap-2 transition active:scale-95">
+            <i class="fa-solid fa-plus"></i> <span>Tambah Server Remote</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 5 Global Fleet KPI Summary Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="glass-panel rounded-2xl p-4 border border-slate-800">
+          <div class="text-[11px] text-slate-400 font-medium">TOTAL SERVER</div>
+          <div id="fleet-kpi-total" class="text-2xl font-black text-white font-mono mt-1">0</div>
+          <div id="fleet-kpi-health" class="text-[11px] text-cyan-400 font-mono mt-0.5">Skor Kesehatan: 100%</div>
+        </div>
+        <div class="glass-panel rounded-2xl p-4 border border-slate-800">
+          <div class="text-[11px] text-slate-400 font-medium">STATUS KONEKSI</div>
+          <div id="fleet-kpi-online" class="text-2xl font-black text-emerald-400 font-mono mt-1">0 / 0</div>
+          <div id="fleet-kpi-offline" class="text-[11px] text-slate-400 font-mono mt-0.5">0 offline</div>
+        </div>
+        <div class="glass-panel rounded-2xl p-4 border border-slate-800">
+          <div class="text-[11px] text-slate-400 font-medium">RATA-RATA CPU / RAM</div>
+          <div id="fleet-kpi-cpu-ram" class="text-2xl font-black text-purple-300 font-mono mt-1">0% / 0%</div>
+          <div class="text-[11px] text-slate-500 font-mono mt-0.5">Agregat seluruh agent aktif</div>
+        </div>
+        <div class="glass-panel rounded-2xl p-4 border border-slate-800">
+          <div class="text-[11px] text-slate-400 font-medium">TOTAL NETWORK I/O</div>
+          <div id="fleet-kpi-net" class="text-xl font-black text-cyan-300 font-mono mt-1">0 / 0 KB/s</div>
+          <div class="text-[11px] text-slate-500 font-mono mt-0.5">RX Masuk / TX Keluar</div>
+        </div>
+        <div class="glass-panel rounded-2xl p-4 border border-slate-800 col-span-2 lg:col-span-1">
+          <div class="text-[11px] text-slate-400 font-medium">KEAMANAN ARMADA</div>
+          <div id="fleet-kpi-attacks" class="text-2xl font-black text-emerald-400 font-mono mt-1">AMAN</div>
+          <div id="fleet-kpi-lastcheck" class="text-[11px] text-slate-500 font-mono mt-0.5">Belum dicek manual</div>
+        </div>
+      </div>
+
+      <!-- Filter & Directory Table -->
+      <div class="glass-panel rounded-3xl p-5 border border-slate-800 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-1.5" id="fleet-filter-group">
+            <button onclick="setFleetFilter('all')" id="flt-btn-all" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-600 text-white">Semua</button>
+            <button onclick="setFleetFilter('online')" id="flt-btn-online" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900 text-slate-300 border border-slate-800 hover:text-white">Online</button>
+            <button onclick="setFleetFilter('attack')" id="flt-btn-attack" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900 text-rose-300 border border-slate-800 hover:text-rose-200">Sedang Diserang</button>
+            <button onclick="setFleetFilter('offline')" id="flt-btn-offline" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900 text-slate-400 border border-slate-800 hover:text-white">Offline</button>
+          </div>
+          <div class="relative w-full sm:w-64">
+            <i class="fa-solid fa-magnifying-glass text-slate-500 text-xs absolute left-3 top-3"></i>
+            <input type="text" id="fleet-search-input" oninput="onFleetSearchChange(this.value)" placeholder="Cari nama server, IP, tags..."
+              class="w-full bg-[#070b14] border border-slate-700 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-[11px] font-mono text-slate-400 uppercase">
+                <th class="py-3 px-3">Server / Node</th>
+                <th class="py-3 px-3">Tipe &amp; OS / Target</th>
+                <th class="py-3 px-3">Status &amp; Uptime</th>
+                <th class="py-3 px-3">Kinerja (CPU / RAM / Disk)</th>
+                <th class="py-3 px-3">Network RX / TX</th>
+                <th class="py-3 px-3">Status Keamanan</th>
+                <th class="py-3 px-3 text-right">Aksi Remote</th>
+              </tr>
+            </thead>
+            <tbody id="fleet-directory-tbody" class="divide-y divide-slate-800/70 text-xs">
+              <!-- Populated dynamically by app.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
   </main>
   </div> <!-- END #app-dashboard -->
+
+  <!-- REMOTE SERVER DEEP INSPECTION MODAL -->
+  <div id="modal-server-inspect" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="glass-panel rounded-3xl p-6 border border-slate-700/80 max-w-5xl w-full space-y-5 shadow-2xl my-6 max-h-[92vh] overflow-y-auto">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 flex items-center justify-center text-xl">
+            <i class="fa-solid fa-magnifying-glass-chart"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 id="insp-title" class="font-extrabold text-white text-lg">Inspeksi Server</h3>
+              <span id="insp-status-badge" class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300">-</span>
+              <span id="insp-defense-badge" class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-400">AMAN</span>
+            </div>
+            <p id="insp-subtitle" class="text-xs text-slate-400 font-mono mt-0.5">-</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-insp-refresh" onclick="inspectRemoteServer(state.inspectedServerId)" class="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+            <i id="icon-insp-refresh" class="fa-solid fa-rotate"></i> Cek Ulang Remote
+          </button>
+          <button onclick="closeInspectModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">&times; Tutup</button>
+        </div>
+      </div>
+
+      <!-- 4 Live Resource Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-[#070b14] rounded-2xl p-4 border border-slate-800">
+          <div class="text-[11px] text-slate-400">CPU UTILIZATION</div>
+          <div id="insp-cpu" class="text-2xl font-black text-cyan-400 font-mono mt-1">0%</div>
+        </div>
+        <div class="bg-[#070b14] rounded-2xl p-4 border border-slate-800">
+          <div class="text-[11px] text-slate-400">MEMORY (RAM)</div>
+          <div id="insp-ram" class="text-2xl font-black text-purple-400 font-mono mt-1">0%</div>
+          <div id="insp-ram-detail" class="text-[11px] text-slate-500 font-mono">0 / 0 GB</div>
+        </div>
+        <div class="bg-[#070b14] rounded-2xl p-4 border border-slate-800">
+          <div class="text-[11px] text-slate-400">DISK &amp; LATENCY</div>
+          <div id="insp-disk" class="text-2xl font-black text-amber-300 font-mono mt-1">0%</div>
+          <div id="insp-latency" class="text-[11px] text-slate-500 font-mono">Latency: 0 ms</div>
+        </div>
+        <div class="bg-[#070b14] rounded-2xl p-4 border border-slate-800">
+          <div class="text-[11px] text-slate-400">NETWORK &amp; UPTIME</div>
+          <div id="insp-net" class="text-base font-bold text-emerald-400 font-mono mt-1">0 / 0 KB/s</div>
+          <div id="insp-uptime" class="text-[11px] text-slate-400 font-mono mt-0.5">Uptime: 100%</div>
+        </div>
+      </div>
+
+      <!-- OS & Host Detail Strip -->
+      <div id="insp-os-strip" class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-900/60 border border-slate-800 rounded-2xl p-3.5 text-xs"></div>
+
+      <!-- Charts, Processes & Security Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="space-y-4">
+          <div class="bg-[#070b14] rounded-2xl p-4 border border-slate-800">
+            <h4 class="text-xs font-bold text-slate-300 uppercase mb-2 flex items-center gap-2">
+              <i class="fa-solid fa-chart-line text-cyan-400"></i> Tren Kinerja Terakhir (CPU% &amp; RAM%)
+            </h4>
+            <div class="h-44">
+              <canvas id="chart-inspect-perf"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-[#070b14] rounded-2xl p-4 border border-slate-800">
+            <h4 class="text-xs font-bold text-slate-300 uppercase mb-2 flex items-center gap-2">
+              <i class="fa-solid fa-microchip text-purple-400"></i> Top Proses Berjalan pada Server Ini
+            </h4>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs font-mono">
+                <thead>
+                  <tr class="text-slate-500 border-b border-slate-800 text-[11px]">
+                    <th class="py-1.5">PID</th>
+                    <th class="py-1.5">Proses</th>
+                    <th class="py-1.5 text-right">CPU%</th>
+                    <th class="py-1.5 text-right">MEM%</th>
+                  </tr>
+                </thead>
+                <tbody id="insp-processes-tbody" class="divide-y divide-slate-800/50 text-slate-300"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-4">
+          <div class="bg-[#070b14] rounded-2xl p-4 border border-slate-800 space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-bold text-slate-300 uppercase flex items-center gap-2">
+                <i class="fa-solid fa-shield-halved text-rose-400"></i> Riwayat Serangan &amp; Penyerang Node Ini
+              </h4>
+              <div class="flex items-center gap-1.5">
+                <button onclick="triggerInspectMitigation(3)" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold">Mitigasi L3</button>
+                <button onclick="triggerInspectRecovery()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold">Reset L0</button>
+              </div>
+            </div>
+            <div id="insp-ddos-summary" class="space-y-2 text-xs max-h-44 overflow-y-auto"></div>
+            <div class="border-t border-slate-800 pt-2">
+              <div class="text-[11px] text-slate-400 font-semibold mb-1.5">IP Penyerang Terbaru pada Server Ini:</div>
+              <div id="insp-attackers-list" class="space-y-1.5 text-xs max-h-40 overflow-y-auto"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- ADD SERVER & REMOTE AGENT INSTALL MODAL -->
   <div id="modal-add-server" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">

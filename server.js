@@ -424,8 +424,8 @@ function getHubBaseUrl(req) {
   return `${proto}://${host}`;
 }
 
-// List all servers (with real-time heartbeat & per-node attack status)
-app.get('/api/servers', asyncHandler(async (req, res) => {
+// Shared helper: Build complete Multi-Node Fleet list with heartbeat & per-node attack status
+async function buildEnhancedFleet() {
   const [servers, incidents, latestDdosMap, settings] = await Promise.all([
     DB.getServers(),
     DB.getIncidents(100),
@@ -436,8 +436,15 @@ app.get('/api/servers', asyncHandler(async (req, res) => {
   const offlineTimeoutMs = (parseInt(settings.offline_timeout_seconds, 10) || 25) * 1000;
   const now = Date.now();
 
-  const enhanced = await Promise.all(servers.map(async (s, idx) => {
+  return Promise.all(servers.map(async (s, idx) => {
     const latestMetrics = latestList[idx];
+    if (latestMetrics && typeof latestMetrics.top_processes === 'string') {
+      try {
+        latestMetrics.top_processes = JSON.parse(latestMetrics.top_processes);
+      } catch (_) {
+        latestMetrics.top_processes = [];
+      }
+    }
     let osInfo = null;
     try {
       if (s.os_info) osInfo = JSON.parse(s.os_info);
@@ -467,7 +474,113 @@ app.get('/api/servers', asyncHandler(async (req, res) => {
       latest_ddos: srvDdos
     };
   }));
-  res.json(enhanced);
+}
+
+// List all servers (with real-time heartbeat & per-node attack status)
+app.get('/api/servers', asyncHandler(async (req, res) => {
+  res.json(await buildEnhancedFleet());
+}));
+
+// Remote Fleet Health Sweep: check overall fleet metrics, probe statuses, and trigger remote agent inspections
+app.post('/api/fleet/check-all', requireAdminAuth, asyncHandler(async (req, res) => {
+  const rawServers = await DB.getServers();
+  const tasks = rawServers.map(async (srv) => {
+    try {
+      if (srv.id === 'local-host' && !isServerless) {
+        await prober.checkLocalHost(srv);
+      } else if (srv.type === 'probe') {
+        await prober.checkProbeServer(srv);
+      } else if (srv.type === 'agent' && srv.id !== 'local-host' && srv.status !== 'offline') {
+        await DB.enqueueRemoteCommand({ server_id: srv.id, action: 'inspect', level: 0 });
+      }
+    } catch (_) {}
+  });
+  await Promise.allSettled(tasks);
+
+  const fleet = await buildEnhancedFleet();
+  const total = fleet.length;
+  const online = fleet.filter(s => s.status === 'online').length;
+  const degraded = fleet.filter(s => s.status === 'degraded').length;
+  const offline = fleet.filter(s => s.status === 'offline').length;
+  const under_attack = fleet.filter(s => s.is_under_attack).length;
+
+  let cpuSum = 0, ramSum = 0, rxSum = 0, txSum = 0, metricNodes = 0;
+  for (const s of fleet) {
+    if (s.latest_metrics && (s.latest_metrics.cpu_percent > 0 || s.latest_metrics.memory_percent > 0 || s.type === 'agent')) {
+      cpuSum += Number(s.latest_metrics.cpu_percent || 0);
+      ramSum += Number(s.latest_metrics.memory_percent || 0);
+      rxSum += Number(s.latest_metrics.net_rx_kb || 0);
+      txSum += Number(s.latest_metrics.net_tx_kb || 0);
+      metricNodes++;
+    }
+  }
+
+  res.json({
+    success: true,
+    checked_at: Date.now(),
+    summary: {
+      total,
+      online,
+      degraded,
+      offline,
+      under_attack,
+      avg_cpu: metricNodes > 0 ? Math.round((cpuSum / metricNodes) * 10) / 10 : 0,
+      avg_ram: metricNodes > 0 ? Math.round((ramSum / metricNodes) * 10) / 10 : 0,
+      total_net_rx_kb: Math.round(rxSum * 10) / 10,
+      total_net_tx_kb: Math.round(txSum * 10) / 10,
+      overall_health_score: total > 0 ? Math.round((online / total) * 100) : 100
+    },
+    servers: fleet
+  });
+}));
+
+// Single Server Remote Performance & Security Inspection
+app.post('/api/servers/:id/check', requireAdminAuth, asyncHandler(async (req, res) => {
+  const srv = await DB.getServerById(req.params.id);
+  if (!srv) return res.status(404).json({ error: 'Server tidak ditemukan' });
+
+  let remoteCommand = null;
+  try {
+    if (srv.id === 'local-host' && !isServerless) {
+      await prober.checkLocalHost(srv);
+    } else if (srv.type === 'probe') {
+      await prober.checkProbeServer(srv);
+    } else if (srv.type === 'agent') {
+      remoteCommand = await DB.enqueueRemoteCommand({ server_id: srv.id, action: 'inspect', level: 0 });
+    }
+  } catch (_) {}
+
+  const [fleet, historyRows, ddosIncidents, attackers, allIncidents] = await Promise.all([
+    buildEnhancedFleet(),
+    DB.getMetricsHistory(srv.id, 30),
+    DB.getDdosIncidents(10, srv.id),
+    DB.getFilteredAttackers({ server_id: srv.id, limit: 15 }),
+    DB.getIncidents(50)
+  ]);
+
+  const serverCard = fleet.find(s => s.id === srv.id) || srv;
+  const formattedHistory = historyRows.map((h) => {
+    let procs = [];
+    try {
+      if (typeof h.top_processes === 'string') procs = JSON.parse(h.top_processes);
+      else if (Array.isArray(h.top_processes)) procs = h.top_processes;
+    } catch (_) {}
+    return { ...h, top_processes: procs };
+  });
+
+  const availabilityIncidents = allIncidents.filter(i => i.server_id === srv.id).slice(0, 10);
+
+  res.json({
+    success: true,
+    checked_at: Date.now(),
+    remote_command: remoteCommand,
+    server: serverCard,
+    latest_metrics: serverCard.latest_metrics || null,
+    history: formattedHistory,
+    ddos_incidents: ddosIncidents,
+    attackers,
+    availability_incidents: availabilityIncidents
+  });
 }));
 
 // Create new server (protected by requireAdminAuth)

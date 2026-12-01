@@ -8,6 +8,11 @@ let state = {
   selectedOsFilter: 'all',
   selectedNodeId: 'all',
   serversList: [],
+  fleetFilterStatus: 'all',
+  fleetSearchQuery: '',
+  inspectedServerId: null,
+  lastFleetSweepSummary: null,
+  lastFleetSweepAt: null,
   searchQuery: '',
   closedLoopMode: 'auto',
   adminToken: localStorage.getItem('serverpulse_admin_token') || null,
@@ -18,7 +23,8 @@ let state = {
     netdataCpu: null,
     netdataNet: null,
     deviceDistribution: null,
-    hourlyAttacks: null
+    hourlyAttacks: null,
+    fleetInspectPerf: null
   }
 };
 
@@ -319,11 +325,12 @@ function handleSocketMessage(msg) {
 // -------------------------------------------------------------------
 function switchTab(tabId) {
   state.activeTab = tabId;
-  const tabs = ['overview', 'ddos', 'mitigation', 'incidents', 'settings'];
+  const tabs = ['overview', 'fleet', 'ddos', 'mitigation', 'incidents', 'settings'];
 
   tabs.forEach(t => {
     const btn = document.getElementById(`nav-${t}`);
     const container = document.getElementById(`tab-${t}`);
+    if (!btn || !container) return;
     if (t === tabId) {
       btn.className = 'px-4 py-2 rounded-xl text-sm font-semibold bg-cyan-600/20 text-cyan-300 border border-cyan-500/30 flex items-center gap-2 transition whitespace-nowrap shadow-sm';
       container.classList.remove('hidden');
@@ -335,6 +342,8 @@ function switchTab(tabId) {
 
   if (tabId === 'overview') {
     loadNetdataHistory(state.selectedTimeRange);
+  } else if (tabId === 'fleet') {
+    populateGlobalNodeSelector();
   } else if (tabId === 'ddos') {
     fetchDdosIntel();
   } else if (tabId === 'mitigation') {
@@ -405,6 +414,8 @@ function renderFleetCards(servers) {
       ? `<button onclick="event.stopPropagation(); showServerInstallCommands('${safeHtml(s.id)}')" title="Lihat perintah install agent" class="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700"><i class="fa-solid fa-terminal"></i></button>`
       : '';
 
+    const inspectBtn = `<button onclick="event.stopPropagation(); inspectRemoteServer('${safeHtml(s.id)}')" title="Cek kinerja & detail lengkap server" class="text-[11px] px-2 py-1 rounded-lg bg-emerald-950/60 hover:bg-emerald-800/70 text-emerald-300 border border-emerald-700/60 flex items-center gap-1"><i class="fa-solid fa-magnifying-glass-chart"></i><span>Cek</span></button>`;
+
     const deleteBtn = (s.id !== 'local-host')
       ? `<button onclick="deleteManagedServer('${safeHtml(s.id)}', event)" title="Hapus server" class="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-300 border border-slate-700"><i class="fa-solid fa-trash-can"></i></button>`
       : '';
@@ -434,7 +445,7 @@ function renderFleetCards(servers) {
         </div>
         <div class="flex items-center justify-between pt-0.5">
           <div class="text-[10px] font-mono flex items-center gap-1.5">${statusDot}</div>
-          <div class="flex items-center gap-1.5">${installBtn}${deleteBtn}</div>
+          <div class="flex items-center gap-1.5">${inspectBtn}${installBtn}${deleteBtn}</div>
         </div>
       </div>
     `;
@@ -447,6 +458,18 @@ async function populateGlobalNodeSelector() {
     const servers = await res.json();
     state.serversList = servers;
     renderFleetCards(servers);
+    renderFleetDashboard(servers);
+
+    const fleetAlertBadge = document.getElementById('badge-fleet-alert');
+    if (fleetAlertBadge) {
+      const atkCount = servers.filter(s => s.is_under_attack).length;
+      if (atkCount > 0) {
+        fleetAlertBadge.textContent = `${atkCount} 🚨`;
+        fleetAlertBadge.classList.remove('hidden');
+      } else {
+        fleetAlertBadge.classList.add('hidden');
+      }
+    }
 
     const selector = document.getElementById('global-node-selector');
     if (!selector) return;
@@ -465,6 +488,345 @@ async function populateGlobalNodeSelector() {
     }
   } catch (err) {
     console.error('Failed to populate node selector:', err);
+  }
+}
+
+function renderFleetDashboard(serversInput = null) {
+  const servers = serversInput || state.serversList || [];
+  const tbody = document.getElementById('fleet-directory-tbody');
+  if (!tbody) return;
+
+  // Update 5 Global KPI cards (either from last sweep summary or calculated dynamically)
+  const total = servers.length;
+  const online = servers.filter(s => s.status === 'online').length;
+  const offline = servers.filter(s => s.status === 'offline').length;
+  const underAtk = servers.filter(s => s.is_under_attack).length;
+  let cpuSum = 0, ramSum = 0, rxSum = 0, txSum = 0, mCnt = 0;
+  servers.forEach(s => {
+    const m = s.latest_metrics;
+    if (m && (m.cpu_percent > 0 || m.memory_percent > 0 || s.type === 'agent')) {
+      cpuSum += Number(m.cpu_percent || 0);
+      ramSum += Number(m.memory_percent || 0);
+      rxSum += Number(m.net_rx_kb || 0);
+      txSum += Number(m.net_tx_kb || 0);
+      mCnt++;
+    }
+  });
+  const avgCpu = mCnt > 0 ? Math.round((cpuSum / mCnt) * 10) / 10 : 0;
+  const avgRam = mCnt > 0 ? Math.round((ramSum / mCnt) * 10) / 10 : 0;
+  const healthPct = total > 0 ? Math.round((online / total) * 100) : 100;
+
+  document.getElementById('fleet-kpi-total').textContent = total;
+  document.getElementById('fleet-kpi-health').textContent = `Skor Kesehatan: ${healthPct}%`;
+  document.getElementById('fleet-kpi-online').textContent = `${online} / ${total}`;
+  document.getElementById('fleet-kpi-offline').textContent = `${offline} offline`;
+  document.getElementById('fleet-kpi-cpu-ram').textContent = `${avgCpu}% / ${avgRam}%`;
+  document.getElementById('fleet-kpi-net').textContent = `${Math.round(rxSum * 10) / 10} / ${Math.round(txSum * 10) / 10} KB/s`;
+
+  const atkEl = document.getElementById('fleet-kpi-attacks');
+  if (underAtk > 0) {
+    atkEl.className = 'text-xl font-black text-rose-400 font-mono mt-1 animate-pulse';
+    atkEl.textContent = `${underAtk} NODE DISERANG`;
+  } else {
+    atkEl.className = 'text-2xl font-black text-emerald-400 font-mono mt-1';
+    atkEl.textContent = 'AMAN';
+  }
+  if (state.lastFleetSweepAt) {
+    document.getElementById('fleet-kpi-lastcheck').textContent = `Terakhir dicek: ${new Date(state.lastFleetSweepAt).toLocaleTimeString('id-ID')}`;
+  }
+
+  const q = (state.fleetSearchQuery || '').toLowerCase();
+  const filtered = servers.filter(s => {
+    if (state.fleetFilterStatus === 'online' && s.status !== 'online') return false;
+    if (state.fleetFilterStatus === 'offline' && s.status !== 'offline') return false;
+    if (state.fleetFilterStatus === 'attack' && !s.is_under_attack) return false;
+    if (q) {
+      const hay = `${s.name} ${s.id} ${s.target || ''} ${s.tags || ''} ${s.type}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-500">Tidak ada server yang cocok dengan filter saat ini.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(s => {
+    const m = s.latest_metrics || {};
+    const osInfo = s.os_info || {};
+    const cpu = Number(m.cpu_percent || 0).toFixed(1);
+    const ram = Number(m.memory_percent || 0).toFixed(1);
+    const disk = Number(m.disk_percent || 0).toFixed(1);
+    const rx = Number(m.net_rx_kb || 0).toFixed(1);
+    const tx = Number(m.net_tx_kb || 0).toFixed(1);
+    const hbText = s.last_heartbeat ? new Date(Number(s.last_heartbeat)).toLocaleTimeString('id-ID') : '-';
+    const uptimeVal = s.uptime_percent !== undefined ? `${s.uptime_percent}%` : '100%';
+    const osLabel = osInfo.platform ? `${osInfo.platform} (${osInfo.arch || '-'})` : (s.target || s.type);
+
+    const statusBadge = s.status === 'online'
+      ? '<span class="px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800 text-[10px] font-mono font-bold">● ONLINE</span>'
+      : s.status === 'degraded'
+        ? '<span class="px-2 py-0.5 rounded-full bg-amber-950 text-amber-400 border border-amber-800 text-[10px] font-mono font-bold">● DEGRADED</span>'
+        : '<span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 text-[10px] font-mono">○ OFFLINE</span>';
+
+    const secBadge = s.is_under_attack
+      ? `<span class="px-2 py-0.5 rounded-md bg-rose-950 text-rose-300 border border-rose-700 text-[10px] font-bold animate-pulse">🚨 DISERANG LVL ${s.defense_level || 1}</span>`
+      : '<span class="px-2 py-0.5 rounded-md bg-emerald-950/50 text-emerald-400 border border-emerald-800/40 text-[10px] font-mono">AMAN</span>';
+
+    const installBtn = s.token
+      ? `<button onclick="showServerInstallCommands('${safeHtml(s.id)}')" title="Perintah Install Agent" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700"><i class="fa-solid fa-terminal"></i></button>`
+      : '';
+    const deleteBtn = s.id !== 'local-host'
+      ? `<button onclick="deleteManagedServer('${safeHtml(s.id)}', event)" title="Hapus Server" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-300 border border-slate-700"><i class="fa-solid fa-trash-can"></i></button>`
+      : '';
+
+    return `
+      <tr class="hover:bg-slate-900/60 transition ${s.is_under_attack ? 'bg-rose-950/15' : ''}">
+        <td class="py-3 px-3">
+          <div class="font-bold text-white">${safeHtml(s.name)}</div>
+          <div class="text-[11px] font-mono text-slate-400">${safeHtml(s.id)} ${s.tags ? `• <span class="text-cyan-400/80">${safeHtml(s.tags)}</span>` : ''}</div>
+        </td>
+        <td class="py-3 px-3">
+          <div class="text-slate-200 font-mono text-[11px]">${safeHtml(osLabel)}</div>
+          <div class="text-[10px] text-slate-500 uppercase">${safeHtml(s.type)} (${safeHtml(s.probe_type || '-')})</div>
+        </td>
+        <td class="py-3 px-3">
+          <div>${statusBadge}</div>
+          <div class="text-[10px] font-mono text-slate-500 mt-1">Uptime: ${uptimeVal} | HB: ${hbText}</div>
+        </td>
+        <td class="py-3 px-3 font-mono text-[11px]">
+          <div class="text-cyan-300">CPU: <strong>${cpu}%</strong> | RAM: <strong>${ram}%</strong></div>
+          <div class="text-slate-400">Disk: ${disk}% | Latency: ${Number(m.response_time_ms || 0)}ms</div>
+        </td>
+        <td class="py-3 px-3 font-mono text-[11px]">
+          <div class="text-emerald-400">RX: ${rx} KB/s</div>
+          <div class="text-blue-400">TX: ${tx} KB/s</div>
+        </td>
+        <td class="py-3 px-3">${secBadge}</td>
+        <td class="py-3 px-3 text-right">
+          <div class="inline-flex items-center gap-1.5">
+            <button onclick="inspectRemoteServer('${safeHtml(s.id)}')" class="px-2.5 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 border border-cyan-500/30 font-semibold flex items-center gap-1 transition">
+              <i class="fa-solid fa-magnifying-glass-chart"></i> <span>Cek Kinerja</span>
+            </button>
+            <button onclick="switchTab('overview'); onGlobalNodeChange('${safeHtml(s.id)}')" title="Buka Grafik Netdata Node Ini" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+              <i class="fa-solid fa-gauge-high"></i>
+            </button>
+            ${installBtn}${deleteBtn}
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function setFleetFilter(status) {
+  state.fleetFilterStatus = status;
+  ['all', 'online', 'attack', 'offline'].forEach(k => {
+    const b = document.getElementById(`flt-btn-${k}`);
+    if (!b) return;
+    b.className = k === status
+      ? 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-600 text-white'
+      : 'px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900 text-slate-300 border border-slate-800 hover:text-white';
+  });
+  renderFleetDashboard();
+}
+
+function onFleetSearchChange(val) {
+  state.fleetSearchQuery = val || '';
+  renderFleetDashboard();
+}
+
+async function runFleetHealthSweep() {
+  const icon = document.getElementById('icon-fleet-sweep');
+  const btn = document.getElementById('btn-fleet-sweep');
+  if (icon) icon.classList.add('fa-spin');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await authFetch('/api/fleet/check-all', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast('Gagal Cek Armada', data.error || 'Autentikasi admin diperlukan.', 'danger');
+      return;
+    }
+    state.serversList = data.servers || [];
+    state.lastFleetSweepSummary = data.summary || null;
+    state.lastFleetSweepAt = data.checked_at || Date.now();
+    renderFleetCards(state.serversList);
+    renderFleetDashboard(state.serversList);
+    showToast(
+      'Pengecekan Keseluruhan Selesai',
+      `${data.summary.online}/${data.summary.total} server online (Skor Kesehatan: ${data.summary.overall_health_score}%).`,
+      data.summary.under_attack > 0 ? 'warning' : 'success'
+    );
+  } catch (err) {
+    showToast('Error', 'Gagal menjalankan pengecekan armada server.', 'danger');
+  } finally {
+    if (icon) icon.classList.remove('fa-spin');
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function inspectRemoteServer(serverId) {
+  if (!serverId) return;
+  state.inspectedServerId = serverId;
+  const modal = document.getElementById('modal-server-inspect');
+  const icon = document.getElementById('icon-insp-refresh');
+  if (modal) modal.classList.remove('hidden');
+  if (icon) icon.classList.add('fa-spin');
+
+  try {
+    const res = await authFetch(`/api/servers/${encodeURIComponent(serverId)}/check`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast('Gagal Inspeksi', data.error || 'Autentikasi diperlukan.', 'danger');
+      return;
+    }
+    renderServerInspectModal(data);
+    populateGlobalNodeSelector();
+  } catch (err) {
+    showToast('Error', 'Gagal memeriksa server secara remote.', 'danger');
+  } finally {
+    if (icon) setTimeout(() => icon.classList.remove('fa-spin'), 400);
+  }
+}
+
+function renderServerInspectModal(data) {
+  const s = data.server || {};
+  const m = data.latest_metrics || {};
+  const os = s.os_info || {};
+
+  document.getElementById('insp-title').textContent = s.name || s.id;
+  document.getElementById('insp-subtitle').textContent = `ID: ${s.id} • Tipe: ${s.type} • Target: ${s.target || '-'} • Dicek: ${new Date(data.checked_at || Date.now()).toLocaleTimeString('id-ID')}`;
+
+  const stBadge = document.getElementById('insp-status-badge');
+  stBadge.className = s.status === 'online'
+    ? 'text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800 font-bold'
+    : 'text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700';
+  stBadge.textContent = (s.status || 'offline').toUpperCase();
+
+  const defBadge = document.getElementById('insp-defense-badge');
+  if (s.is_under_attack) {
+    defBadge.className = 'text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-rose-950 text-rose-300 border border-rose-700 animate-pulse font-bold';
+    defBadge.textContent = `🚨 DISERANG (LEVEL ${s.defense_level || 1})`;
+  } else {
+    defBadge.className = 'text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800';
+    defBadge.textContent = 'AMAN (LEVEL 0)';
+  }
+
+  document.getElementById('insp-cpu').textContent = `${Number(m.cpu_percent || 0).toFixed(1)}%`;
+  document.getElementById('insp-ram').textContent = `${Number(m.memory_percent || 0).toFixed(1)}%`;
+  document.getElementById('insp-ram-detail').textContent = `${Number(m.memory_used_gb || 0).toFixed(1)} / ${Number(m.memory_total_gb || 0).toFixed(1)} GB`;
+  document.getElementById('insp-disk').textContent = `${Number(m.disk_percent || 0).toFixed(1)}%`;
+  document.getElementById('insp-latency').textContent = `Latency: ${Number(m.response_time_ms || 0)} ms`;
+  document.getElementById('insp-net').textContent = `${Number(m.net_rx_kb || 0)} / ${Number(m.net_tx_kb || 0)} KB/s`;
+  document.getElementById('insp-uptime').textContent = `Uptime: ${s.uptime_percent !== undefined ? s.uptime_percent : 100}%`;
+
+  const hbStr = s.last_heartbeat ? new Date(Number(s.last_heartbeat)).toLocaleString('id-ID') : '-';
+  document.getElementById('insp-os-strip').innerHTML = `
+    <div><span class="text-slate-500 block">Hostname</span><strong class="text-slate-200 font-mono">${safeHtml(os.hostname || s.name)}</strong></div>
+    <div><span class="text-slate-500 block">OS / Arsitektur</span><strong class="text-slate-200 font-mono">${safeHtml(os.platform || '-')} ${safeHtml(os.arch || '')}</strong></div>
+    <div><span class="text-slate-500 block">CPU Cores</span><strong class="text-cyan-300 font-mono">${os.cpus || '-'} Core</strong></div>
+    <div><span class="text-slate-500 block">Heartbeat Terakhir</span><strong class="text-slate-200 font-mono">${safeHtml(hbStr)}</strong></div>
+  `;
+
+  // Top Processes table
+  const procs = Array.isArray(m.top_processes) ? m.top_processes : [];
+  const pBody = document.getElementById('insp-processes-tbody');
+  if (procs.length === 0) {
+    pBody.innerHTML = '<tr><td colspan="4" class="py-4 text-center text-slate-500">Belum ada data proses dari server ini.</td></tr>';
+  } else {
+    pBody.innerHTML = procs.map(p => `
+      <tr>
+        <td class="py-1.5 text-slate-400">${safeHtml(p.pid)}</td>
+        <td class="py-1.5 text-white font-semibold truncate max-w-[160px]">${safeHtml(p.name)}</td>
+        <td class="py-1.5 text-right text-cyan-300">${Number(p.cpu_percent || 0).toFixed(1)}%</td>
+        <td class="py-1.5 text-right text-purple-300">${Number(p.memory_percent || 0).toFixed(1)}%</td>
+      </tr>
+    `).join('');
+  }
+
+  // Mini Performance Chart
+  const hist = data.history || [];
+  const ctx = document.getElementById('chart-inspect-perf')?.getContext('2d');
+  if (ctx) {
+    if (state.charts.fleetInspectPerf) state.charts.fleetInspectPerf.destroy();
+    state.charts.fleetInspectPerf = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: hist.map(h => new Date(Number(h.timestamp)).toLocaleTimeString('id-ID')),
+        datasets: [
+          { label: 'CPU %', data: hist.map(h => Number(h.cpu_percent || 0)), borderColor: '#06b6d4', backgroundColor: 'rgba(6,182,212,0.12)', fill: true, tension: 0.3 },
+          { label: 'RAM %', data: hist.map(h => Number(h.memory_percent || 0)), borderColor: '#a855f7', backgroundColor: 'rgba(168,85,247,0.08)', fill: true, tension: 0.3 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#cbd5e1', boxWidth: 10, font: { size: 10 } } } },
+        scales: {
+          x: { ticks: { color: '#64748b', maxTicksLimit: 6, font: { size: 9 } }, grid: { display: false } },
+          y: { min: 0, max: 100, ticks: { color: '#64748b', font: { size: 9 } }, grid: { color: 'rgba(51,65,85,0.4)' } }
+        }
+      }
+    });
+  }
+
+  // DDoS Incidents & Attackers on this server
+  const incEl = document.getElementById('insp-ddos-summary');
+  const incs = data.ddos_incidents || [];
+  incEl.innerHTML = incs.length === 0
+    ? '<div class="text-slate-500 py-2">Belum ada insiden serangan tercatat khusus untuk server ini.</div>'
+    : incs.slice(0, 5).map(i => `
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-bold text-slate-200 truncate">${safeHtml(i.attack_type)}</div>
+            <div class="text-[10px] font-mono text-slate-400">${safeHtml(i.incident_id)} • Level ${i.mitigation_level} • ${new Date(Number(i.created_at)).toLocaleString('id-ID')}</div>
+          </div>
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-cyan-300 shrink-0">${safeHtml(i.status)}</span>
+        </div>
+      `).join('');
+
+  const attEl = document.getElementById('insp-attackers-list');
+  const atts = data.attackers || [];
+  attEl.innerHTML = atts.length === 0
+    ? '<div class="text-slate-500">Tidak ada profil IP penyerang tercatat.</div>'
+    : atts.slice(0, 6).map(a => `
+        <div class="flex items-center justify-between bg-slate-900/50 px-2.5 py-1.5 rounded-lg border border-slate-800/80 font-mono">
+          <span class="text-rose-300 font-bold">${safeHtml(a.ip_address)}</span>
+          <span class="text-slate-400">${safeHtml(a.device_os)} • ${a.request_count} req</span>
+        </div>
+      `).join('');
+}
+
+function closeInspectModal() {
+  const modal = document.getElementById('modal-server-inspect');
+  if (modal) modal.classList.add('hidden');
+}
+
+async function triggerInspectMitigation(level) {
+  if (!state.inspectedServerId) return;
+  const res = await authFetch('/api/ddos/mitigate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ level, server_id: state.inspectedServerId })
+  });
+  if (res.ok) {
+    showToast('Perintah Dikirim', `Mitigasi Level ${level} diantrekan/diterapkan pada ${state.inspectedServerId}.`, 'success');
+    inspectRemoteServer(state.inspectedServerId);
+  }
+}
+
+async function triggerInspectRecovery() {
+  if (!state.inspectedServerId) return;
+  const res = await authFetch('/api/ddos/recovery', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ server_id: state.inspectedServerId })
+  });
+  if (res.ok) {
+    showToast('Recovery Dikirim', `Normalisasi Level 0 dikirim ke ${state.inspectedServerId}.`, 'info');
+    inspectRemoteServer(state.inspectedServerId);
   }
 }
 
@@ -532,7 +894,7 @@ async function handleCreateServer(event) {
 function showServerInstallCommands(serverId) {
   const srv = state.serversList.find(s => s.id === serverId);
   if (!srv || !srv.token) return;
-  const baseUrl = (APP_CONFIG.API_BASE_URL || window.location.origin).replace(/\/+$/, '');
+  const baseUrl = (APP_CONFIG.API_BASE || window.location.origin).replace(/\/+$/, '');
   openAddServerModal();
   document.getElementById('install-srv-title').textContent = `Perintah Agent untuk "${srv.name}":`;
   document.getElementById('cmd-install-linux').textContent = `curl -sSL "${baseUrl}/install.sh?token=${srv.token}&target_port=8080" | bash`;
