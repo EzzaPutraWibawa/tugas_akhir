@@ -274,6 +274,32 @@
     <!-- TAB 1: NETDATA SYSTEM OBSERVABILITY (REFERENCE: zaa-virtualbox)   -->
     <!-- ================================================================= -->
     <div id="tab-overview" class="space-y-6">
+
+      <!-- Multi-Node Fleet Overview & Remote Server Registration -->
+      <div class="glass-panel rounded-3xl p-5 border border-slate-800 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 flex items-center justify-center text-lg">
+              <i class="fa-solid fa-network-wired"></i>
+            </div>
+            <div>
+              <h2 class="text-base font-bold text-white flex items-center gap-2">
+                <span>Armada Server Terkelola (Multi-Node Fleet)</span>
+                <span id="fleet-summary-badge" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Memuat...</span>
+              </h2>
+              <p class="text-xs text-slate-400">Klik kartu server untuk memantau telemetri & serangan node tersebut secara real-time</p>
+            </div>
+          </div>
+
+          <button onclick="openAddServerModal()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-semibold text-xs shadow-lg shadow-cyan-500/20 flex items-center gap-2 transition active:scale-95 self-start sm:self-auto">
+            <i class="fa-solid fa-plus"></i> Tambah Server Remote
+          </button>
+        </div>
+
+        <div id="fleet-cards-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+          <!-- Fleet cards populated dynamically by app.js -->
+        </div>
+      </div>
       
       <!-- Netdata Host Specs Hero Banner -->
       <div class="glass-panel rounded-3xl p-6 relative overflow-hidden border border-slate-800">
@@ -932,6 +958,79 @@
 
   </main>
   </div> <!-- END #app-dashboard -->
+
+  <!-- ADD SERVER & REMOTE AGENT INSTALL MODAL -->
+  <div id="modal-add-server" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl p-6 border border-slate-700/80 max-w-xl w-full space-y-5 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 flex items-center justify-center">
+            <i class="fa-solid fa-server"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-white text-base">Konfigurasi Server Remote Baru</h3>
+            <p class="text-xs text-slate-400">Hubungkan device Anda atau device lain ke Central Dashboard</p>
+          </div>
+        </div>
+        <button onclick="closeAddServerModal()" class="text-slate-400 hover:text-white px-2 py-1 text-lg">&times;</button>
+      </div>
+
+      <form id="form-add-server" onsubmit="handleCreateServer(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">Nama Server / Device</label>
+          <input type="text" id="new-srv-name" required placeholder="Contoh: Device 3 - Web Node Kampus"
+            class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500">
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1.5">Tipe Monitoring</label>
+            <select id="new-srv-type" onchange="toggleNewServerTargetInput()"
+              class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500">
+              <option value="agent">Remote Agent (Push 24/7 + Deteksi DDoS)</option>
+              <option value="probe">External HTTP/TCP Probe</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1.5">Label / Lokasi (Tags)</label>
+            <input type="text" id="new-srv-tags" placeholder="production,bali,node-3"
+              class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500">
+          </div>
+        </div>
+        <div id="new-srv-target-wrap">
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">IP / URL Target (Opsional untuk Agent)</label>
+          <input type="text" id="new-srv-target" placeholder="http://IP-DEVICE:8080 atau biarkan kosong"
+            class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500 font-mono">
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeAddServerModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">Batal</button>
+          <button type="submit" id="btn-create-srv" class="px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white text-xs font-semibold shadow-lg">Buat Token & Perintah Install</button>
+        </div>
+      </form>
+
+      <!-- Result Box: Ready-to-copy 1-line commands -->
+      <div id="new-srv-result" class="hidden space-y-3 bg-[#070b14] border border-emerald-700/60 rounded-2xl p-4">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+            <i class="fa-solid fa-circle-check"></i> <span id="install-srv-title">Server Terdaftar! Jalankan di Device Target:</span>
+          </span>
+        </div>
+        <div>
+          <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+            <span>Linux / macOS / WSL Ubuntu (1-Baris Terminal)</span>
+            <button type="button" onclick="copyTextCommand('cmd-install-linux')" class="text-cyan-400 hover:text-cyan-300 font-semibold"><i class="fa-regular fa-copy"></i> Salin</button>
+          </div>
+          <code id="cmd-install-linux" class="block text-[11px] font-mono bg-slate-900 border border-slate-800 text-cyan-300 p-2.5 rounded-xl break-all"></code>
+        </div>
+        <div>
+          <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+            <span>Windows PowerShell (1-Baris Terminal)</span>
+            <button type="button" onclick="copyTextCommand('cmd-install-win')" class="text-cyan-400 hover:text-cyan-300 font-semibold"><i class="fa-regular fa-copy"></i> Salin</button>
+          </div>
+          <code id="cmd-install-win" class="block text-[11px] font-mono bg-slate-900 border border-slate-800 text-amber-300 p-2.5 rounded-xl break-all"></code>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- TOAST CONTAINER -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 space-y-2 max-w-sm pointer-events-none"></div>

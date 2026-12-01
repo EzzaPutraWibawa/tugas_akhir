@@ -417,13 +417,24 @@ app.get('/api/stats/overview', asyncHandler(async (req, res) => {
   });
 }));
 
-// List all servers
+// Helper: Build Hub base URL from incoming request
+function getHubBaseUrl(req) {
+  const host = req.get('host');
+  const proto = req.headers['x-forwarded-proto'] || req.protocol;
+  return `${proto}://${host}`;
+}
+
+// List all servers (with real-time heartbeat & per-node attack status)
 app.get('/api/servers', asyncHandler(async (req, res) => {
-  const [servers, incidents] = await Promise.all([
+  const [servers, incidents, latestDdosMap, settings] = await Promise.all([
     DB.getServers(),
-    DB.getIncidents(100)
+    DB.getIncidents(100),
+    DB.getLatestDdosByServer(120000),
+    DB.getSettings()
   ]);
   const latestList = await Promise.all(servers.map(s => DB.getLatestMetrics(s.id)));
+  const offlineTimeoutMs = (parseInt(settings.offline_timeout_seconds, 10) || 25) * 1000;
+  const now = Date.now();
 
   const enhanced = await Promise.all(servers.map(async (s, idx) => {
     const latestMetrics = latestList[idx];
@@ -432,19 +443,36 @@ app.get('/api/servers', asyncHandler(async (req, res) => {
       if (s.os_info) osInfo = JSON.parse(s.os_info);
     } catch (_) {}
 
+    let effectiveStatus = s.status;
+    if (s.type === 'agent' && s.id !== 'local-host') {
+      const hbAge = s.last_heartbeat ? (now - Number(s.last_heartbeat)) : Infinity;
+      effectiveStatus = hbAge > offlineTimeoutMs ? 'offline' : (hbAge > (offlineTimeoutMs / 2) ? 'degraded' : 'online');
+    }
+
+    const srvDdos = latestDdosMap[s.id] || null;
+    const isUnderAttack = Boolean(srvDdos && srvDdos.is_under_attack);
+    const defenseStatus = isUnderAttack
+      ? (srvDdos.status === 'DETECTED' ? 'UNDER_ATTACK' : srvDdos.status)
+      : 'NORMAL';
+
     return {
       ...s,
+      status: effectiveStatus,
       os_info: osInfo,
       uptime_percent: await calculateUptime(s.id, incidents),
-      latest_metrics: latestMetrics || null
+      latest_metrics: latestMetrics || null,
+      is_under_attack: isUnderAttack,
+      defense_status: defenseStatus,
+      defense_level: isUnderAttack ? Number(srvDdos.mitigation_level || 1) : 0,
+      latest_ddos: srvDdos
     };
   }));
   res.json(enhanced);
 }));
 
-// Create new server
-app.post('/api/servers', asyncHandler(async (req, res) => {
-  const { name, type, target, probe_type, tags } = req.body;
+// Create new server (protected by requireAdminAuth)
+app.post('/api/servers', requireAdminAuth, asyncHandler(async (req, res) => {
+  const { name, type, target, probe_type, tags, netdata_url } = req.body;
   if (!name || !type) {
     return res.status(400).json({ error: 'Name dan Type wajib diisi' });
   }
@@ -454,17 +482,30 @@ app.post('/api/servers', asyncHandler(async (req, res) => {
 
   const newServer = await DB.createServer({
     id,
-    name,
+    name: name.trim(),
     type,
-    target: target || '',
+    target: (target || '').trim(),
     probe_type: probe_type || 'http',
     token,
     status: 'offline',
-    tags: tags || ''
+    tags: (tags || '').trim(),
+    netdata_url: (netdata_url || 'http://localhost:19999').trim()
   });
 
+  const hubUrl = getHubBaseUrl(req);
+  const installLinux = token
+    ? `curl -sSL "${hubUrl}/install.sh?token=${token}&target_port=8080" | bash`
+    : '';
+  const installWindows = token
+    ? `iwr "${hubUrl}/install.ps1?token=${token}&target_port=8080" -UseBasicParsing | iex`
+    : '';
+
   broadcast({ type: 'server_added', server: newServer });
-  res.status(201).json(newServer);
+  res.status(201).json({
+    ...newServer,
+    install_command_linux: installLinux,
+    install_command_windows: installWindows
+  });
 }));
 
 // Get single server details
@@ -503,8 +544,8 @@ app.get('/api/servers/:id/history', asyncHandler(async (req, res) => {
   res.json(formatted);
 }));
 
-// Delete a server
-app.delete('/api/servers/:id', asyncHandler(async (req, res) => {
+// Delete a server (protected by requireAdminAuth)
+app.delete('/api/servers/:id', requireAdminAuth, asyncHandler(async (req, res) => {
   const { id } = req.params;
   const existing = await DB.getServerById(id);
   if (!existing) return res.status(404).json({ error: 'Server tidak ditemukan' });
@@ -514,20 +555,29 @@ app.delete('/api/servers/:id', asyncHandler(async (req, res) => {
   res.json({ message: 'Server berhasil dihapus', id });
 }));
 
-// Ingest telemetry metrics from Agent
-app.post('/api/metrics', asyncHandler(async (req, res) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Token autentikasi Bearer wajib disertakan' });
+// Middleware: Authenticate Remote Server Agent Token
+async function authenticateServerToken(req, res, next) {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'Token autentikasi Bearer wajib disertakan' });
+    }
+    const token = authHeader.split(' ')[1];
+    const srv = await DB.getServerByToken(token);
+    if (!srv) {
+      return res.status(401).json({ error: 'Token tidak valid atau server tidak terdaftar' });
+    }
+    req.agentServer = srv;
+    next();
+  } catch (err) {
+    next(err);
   }
+}
 
-  const token = authHeader.split(' ')[1];
-  const srv = await DB.getServerByToken(token);
-  if (!srv) {
-    return res.status(401).json({ error: 'Token tidak valid atau server tidak terdaftar' });
-  }
-
-  const payload = req.body;
+// Ingest telemetry metrics from Remote Server Agent
+app.post('/api/metrics', authenticateServerToken, asyncHandler(async (req, res) => {
+  const srv = req.agentServer;
+  const payload = req.body || {};
   const metricsData = {
     server_id: srv.id,
     timestamp: payload.timestamp || Date.now(),
@@ -557,7 +607,118 @@ app.post('/api/metrics', asyncHandler(async (req, res) => {
     metrics: metricsData
   });
 
-  res.status(200).json({ success: true, received: Date.now() });
+  res.status(200).json({ success: true, server_id: srv.id, received: Date.now() });
+}));
+
+// Remote Server Agent: Report local attack detection / mitigation / recovery to Central Hub
+app.post('/api/node/alert', authenticateServerToken, asyncHandler(async (req, res) => {
+  const srv = req.agentServer;
+  const body = req.body || {};
+  const status = String(body.status || 'SELF_HEALED').toUpperCase();
+  const level = parseInt(body.mitigation_level || body.level, 10) || (status === 'NORMAL' ? 0 : 3);
+  const attackType = body.attack_type || 'Layer 7 HTTP Request Flood';
+  const serverIp = body.server_ip || extractClientIp(req);
+  const now = Date.now();
+
+  if (status === 'NORMAL' || status === 'RECOVERED' || level === 0) {
+    const recMeta = await DB.markLatestIncidentRecovered(now);
+    Notifier.sendDdosAlert({
+      incidentId: recMeta?.incident_id || 'RECOVERY',
+      serverName: srv.name,
+      attackType: 'Recovery Normalization',
+      level: 0,
+      status: 'NORMAL',
+      mttmMs: recMeta?.mttr_ms || 0,
+      aiSummary: `Node [${srv.name}] melaporkan kondisi kembali normal.`
+    }).catch(() => {});
+    broadcast({
+      type: 'ddos_status_reset',
+      data: { status: 'NORMAL', mitigation_level: 0, server_id: srv.id, server_name: srv.name, timestamp: now }
+    });
+    return res.status(200).json({ success: true, server_id: srv.id, status: 'NORMAL', mttr_ms: recMeta?.mttr_ms || 0 });
+  }
+
+  const incidentId = body.incident_id || ('NODE-' + now.toString().slice(-6));
+  const rawAttackers = Array.isArray(body.attackers) ? body.attackers : [];
+  const enrichedAttackers = enrichAttackerProfiles(
+    rawAttackers,
+    attackType,
+    srv.id,
+    status === 'DETECTED' ? 'PENDING_MITIGATION' : 'BLOCKED_LOCAL_GUARD'
+  );
+  const mttmMs = Number(body.mttm_ms) || 0;
+  const playbookDurationMs = Number(body.playbook_duration_ms) || mttmMs;
+
+  const analysis = await AIAnalyst.analyzeIncident({
+    incidentId,
+    attackType,
+    level,
+    alarmName: body.alarm_name || 'remote_node_guard',
+    playbook: body.playbook || 'local_agent_guard',
+    attackers: enrichedAttackers,
+    mttmMs,
+    playbookDurationMs
+  });
+
+  const saved = await DB.saveDdosIncident({
+    incident_id: incidentId,
+    server_id: srv.id,
+    server_ip: serverIp,
+    attack_type: attackType,
+    mitigation_level: level,
+    confidence_score: Number(body.confidence_score) || 99.4,
+    status,
+    ai_summary: analysis.summary,
+    health_probe: body.health_probe || { status: 'HEALTHY', http_code: 200 },
+    detected_at: body.detected_at || now,
+    mitigated_at: status === 'SELF_HEALED' ? now : null,
+    mttm_ms: mttmMs,
+    playbook_duration_ms: playbookDurationMs,
+    attackers: enrichedAttackers
+  });
+
+  Notifier.sendDdosAlert({
+    incidentId,
+    serverName: srv.name,
+    attackType,
+    level,
+    status,
+    attackersCount: enrichedAttackers.length,
+    topIp: enrichedAttackers[0]?.ip || enrichedAttackers[0]?.ip_address || null,
+    mttmMs,
+    aiSummary: analysis.summary
+  }).catch(() => {});
+
+  broadcast({
+    type: 'ddos_incident_alert',
+    data: {
+      incident_id: incidentId,
+      server_id: srv.id,
+      server_name: srv.name,
+      attack_type: attackType,
+      mitigation_level: level,
+      status,
+      attackers_count: enrichedAttackers.length,
+      ai_summary: analysis.summary,
+      mode: 'auto',
+      timestamp: now
+    }
+  });
+
+  res.status(201).json({ success: true, server_id: srv.id, incident: saved });
+}));
+
+// Remote Server Agent: Poll pending mitigation / recovery commands
+app.get('/api/node/commands', authenticateServerToken, asyncHandler(async (req, res) => {
+  const commands = await DB.getPendingRemoteCommands(req.agentServer.id);
+  res.json({ success: true, commands });
+}));
+
+// Remote Server Agent: Acknowledge executed remote command
+app.post('/api/node/commands/:id/ack', authenticateServerToken, asyncHandler(async (req, res) => {
+  const { status = 'COMPLETED', result = {} } = req.body || {};
+  await DB.ackRemoteCommand(req.params.id, req.agentServer.id, status, result);
+  res.json({ success: true });
 }));
 
 // Incidents list
@@ -752,6 +913,11 @@ app.post('/api/ddos/mitigate', requireAdminAuth, asyncHandler(async (req, res) =
   const attackType = req.body.attack_type || (level === 1 ? 'Layer 3 ICMP Flood' : level === 2 ? 'Layer 4 TCP SYN Flood' : 'Layer 7 HTTP Flood');
 
   const detectedAt = Date.now();
+  let queuedCommand = null;
+  if (targetServer && targetServer.type === 'agent' && targetServer.id !== 'local-host') {
+    queuedCommand = await DB.enqueueRemoteCommand({ server_id: serverId, action: 'mitigate', level });
+  }
+
   const execResult = await AnsibleRunner.executeMitigation(level, {
     targetHost: targetIp,
     serverName: serverName,
@@ -815,7 +981,7 @@ app.post('/api/ddos/mitigate', requireAdminAuth, asyncHandler(async (req, res) =
     }
   });
 
-  res.json({ success: true, mitigation: execResult, incident: inc });
+  res.json({ success: true, queued_command: queuedCommand, mitigation: execResult, incident: inc });
 }));
 
 // 9. Reset / Normalization (Recovery)
@@ -825,6 +991,10 @@ app.post('/api/ddos/recovery', requireAdminAuth, asyncHandler(async (req, res) =
   const targetServer = await DB.getServerById(serverId);
   const targetIp = body.target_ip || (targetServer ? targetServer.target : '127.0.0.1');
   const serverName = targetServer ? targetServer.name : 'Target Server Node';
+
+  if (targetServer && targetServer.type === 'agent' && targetServer.id !== 'local-host') {
+    await DB.enqueueRemoteCommand({ server_id: serverId, action: 'recovery', level: 0 });
+  }
 
   const recoveryResult = await AnsibleRunner.executeRecovery({
     targetHost: targetIp,
@@ -1162,35 +1332,62 @@ app.post('/api/alerts/test', asyncHandler(async (req, res) => {
   res.json(results);
 }));
 
-// Dynamic install script for Linux agents
+// Dynamic install script for Linux/macOS/WSL remote agents
 app.get('/install.sh', (req, res) => {
-  const token = req.query.token || '';
-  const host = req.get('host');
-  const proto = req.headers['x-forwarded-proto'] || req.protocol;
-  const serverUrl = `${proto}://${host}`;
+  const token = String(req.query.token || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const targetPort = parseInt(req.query.target_port, 10) || 8080;
+  const serverUrl = getHubBaseUrl(req);
 
-  const script = `#!/bin/bash
+  const script = `#!/usr/bin/env bash
 set -e
 echo "=========================================================="
-echo "    Menginstal ServerPulse Monitoring Agent..."
+echo "    Menginstal ServerPulse Remote Monitoring Agent..."
 echo "=========================================================="
 
-command -v python3 >/dev/null 2>&1 || { echo "[ERROR] Python3 belum terpasang. Jalankan: apt install python3 python3-pip"; exit 1; }
+command -v python3 >/dev/null 2>&1 || { echo "[ERROR] Python3 belum terpasang. Jalankan: sudo apt update && sudo apt install -y python3"; exit 1; }
 
-mkdir -p /opt/serverpulse-agent
-cd /opt/serverpulse-agent
+INSTALL_DIR="\${HOME}/serverpulse-agent"
+if [ "\${EUID:-1}" -eq 0 ]; then
+  INSTALL_DIR="/opt/serverpulse-agent"
+fi
+mkdir -p "$INSTALL_DIR"
+cd "$INSTALL_DIR"
 
-echo "[1/3] Mengunduh script agent..."
+echo "[1/3] Mengunduh agent.py dari ${serverUrl}..."
 curl -sSL "${serverUrl}/agent/agent.py" -o agent.py
 
 echo "[2/3] Memeriksa paket psutil..."
-python3 -m pip install psutil requests --quiet || echo "Pip install dilewati, mencoba fallback..."
+python3 -m pip install psutil --quiet 2>/dev/null || echo "      psutil dilewati, menggunakan pembacaan sistem /proc native."
 
-echo "[3/3] Menjalankan agent ServerPulse..."
-python3 agent.py --server "${serverUrl}" --token "${token}"
+echo "[3/3] Menjalankan agent ServerPulse (Target Guard Port: ${targetPort})..."
+python3 agent.py --server "${serverUrl}" --token "${token}" --target-port ${targetPort}
 `;
   res.setHeader('Content-Type', 'text/x-shellscript');
   res.send(script);
+});
+
+// Dynamic one-line install script for Windows PowerShell remote agents
+app.get('/install.ps1', (req, res) => {
+  const token = String(req.query.token || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const targetPort = parseInt(req.query.target_port, 10) || 8080;
+  const serverUrl = getHubBaseUrl(req);
+
+  const psScript = `$ErrorActionPreference = "Stop"
+Write-Host "==========================================================" -ForegroundColor Cyan
+Write-Host "    ServerPulse Remote Agent (Windows PowerShell)" -ForegroundColor Cyan
+Write-Host "==========================================================" -ForegroundColor Cyan
+$dir = Join-Path $env:USERPROFILE "serverpulse-agent"
+New-Item -ItemType Directory -Path $dir -Force | Out-Null
+Set-Location $dir
+Write-Host "[1/3] Mengunduh agent.py..."
+Invoke-WebRequest -Uri "${serverUrl}/agent/agent.py" -OutFile "agent.py" -UseBasicParsing
+Write-Host "[2/3] Memeriksa psutil..."
+try { python -m pip install psutil --quiet 2>$null } catch {}
+Write-Host "[3/3] Menjalankan ServerPulse Agent -> ${serverUrl} (Target Guard Port ${targetPort})..." -ForegroundColor Green
+python agent.py --server "${serverUrl}" --token "${token}" --target-port ${targetPort}
+`;
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.send(psScript);
 });
 
 // Protected public L7 target endpoint for direct cloud testing (https://tugas-akhir-113.netlify.app/api/target)

@@ -35,11 +35,20 @@ async function runTests() {
     assert(Array.isArray(servers), 'Response harus berupa array');
     console.log(` -> OK (Ditemukan ${servers.length} server terdaftar)`);
 
+    // Login as admin before creating/deleting servers
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: process.env.ADMIN_DEFAULT_PASSWORD || 'admin123' })
+    });
+    assert.strictEqual(loginRes.status, 200, 'Admin login must succeed for test.js');
+    const { token: adminToken } = await loginRes.json();
+
     // 3. Test Create New Agent Server
     console.log('[TEST 3] POST /api/servers (Buat Agent Server Baru)...');
     const createRes = await fetch(`${baseUrl}/api/servers`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${adminToken}` },
       body: JSON.stringify({
         name: 'Unit-Test-Node-01',
         type: 'agent',
@@ -99,7 +108,10 @@ async function runTests() {
 
     // 7. Test Delete Server
     console.log('[TEST 7] DELETE /api/servers/:id...');
-    const deleteRes = await fetch(`${baseUrl}/api/servers/${newServer.id}`, { method: 'DELETE' });
+    const deleteRes = await fetch(`${baseUrl}/api/servers/${newServer.id}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${adminToken}` }
+    });
     assert.strictEqual(deleteRes.status, 200);
     console.log(' -> OK (Server pengujian berhasil dihapus)');
 

@@ -103,6 +103,7 @@ function revealDashboard(user) {
 
     // Periodic polling loops
     setInterval(fetchNetdataLiveMetrics, 3000); // 3s telemetry heartbeat
+    setInterval(populateGlobalNodeSelector, 5000); // 5s multi-node fleet attack monitor
     setInterval(fetchDdosIntel, 10000);         // 10s threat intelligence poll
   }
 }
@@ -346,11 +347,107 @@ function switchTab(tabId) {
 // -------------------------------------------------------------------
 // MULTI-NODE FLEET SELECTOR & NETDATA OBSERVABILITY
 // -------------------------------------------------------------------
+function safeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderFleetCards(servers) {
+  const grid = document.getElementById('fleet-cards-grid');
+  const summaryBadge = document.getElementById('fleet-summary-badge');
+  if (!grid) return;
+
+  const onlineCnt = servers.filter(s => s.status === 'online').length;
+  const attackCnt = servers.filter(s => s.is_under_attack).length;
+  if (summaryBadge) {
+    if (attackCnt > 0) {
+      summaryBadge.className = 'text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-rose-950 text-rose-400 border border-rose-700 animate-pulse font-bold';
+      summaryBadge.textContent = `${onlineCnt}/${servers.length} Online • 🚨 ${attackCnt} DISERANG`;
+    } else {
+      summaryBadge.className = 'text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-950/70 text-emerald-400 border border-emerald-800/70';
+      summaryBadge.textContent = `${onlineCnt}/${servers.length} Online • Semua Aman`;
+    }
+  }
+
+  if (servers.length === 0) {
+    grid.innerHTML = '<div class="col-span-full text-center py-6 text-xs text-slate-400">Belum ada server terdaftar. Klik "Tambah Server Remote" untuk menghubungkan device.</div>';
+    return;
+  }
+
+  grid.innerHTML = servers.map(s => {
+    const isSelected = state.selectedNodeId === s.id;
+    const m = s.latest_metrics || {};
+    const cpu = Number(m.cpu_percent || 0).toFixed(1);
+    const ram = Number(m.memory_percent || 0).toFixed(1);
+    const rx = Number(m.net_rx_kb || 0).toFixed(1);
+
+    let borderClass = 'border-slate-800 bg-slate-900/50 hover:border-slate-700';
+    if (s.is_under_attack) {
+      borderClass = 'border-rose-500/80 bg-rose-950/25 shadow-lg shadow-rose-900/20';
+    } else if (isSelected) {
+      borderClass = 'border-cyan-500 bg-cyan-950/25 shadow-lg shadow-cyan-900/20';
+    }
+
+    const statusDot = s.status === 'online'
+      ? '<span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span> <span class="text-emerald-400">ONLINE</span>'
+      : s.status === 'degraded'
+        ? '<span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span> <span class="text-amber-400">DEGRADED</span>'
+        : '<span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span> <span class="text-slate-400">OFFLINE</span>';
+
+    const attackPill = s.is_under_attack
+      ? `<span class="px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold animate-pulse">🚨 DISERANG (LVL ${s.defense_level || 1})</span>`
+      : `<span class="px-2 py-0.5 rounded-md bg-emerald-950/50 text-emerald-400 border border-emerald-800/40 text-[10px] font-mono">AMAN</span>`;
+
+    const installBtn = s.token
+      ? `<button onclick="event.stopPropagation(); showServerInstallCommands('${safeHtml(s.id)}')" title="Lihat perintah install agent" class="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700"><i class="fa-solid fa-terminal"></i></button>`
+      : '';
+
+    const deleteBtn = (s.id !== 'local-host')
+      ? `<button onclick="deleteManagedServer('${safeHtml(s.id)}', event)" title="Hapus server" class="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-300 border border-slate-700"><i class="fa-solid fa-trash-can"></i></button>`
+      : '';
+
+    return `
+      <div onclick="onGlobalNodeChange('${safeHtml(s.id)}')" class="cursor-pointer rounded-2xl p-4 border transition ${borderClass} flex flex-col justify-between gap-3">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-sm font-bold text-white truncate">${safeHtml(s.name)}</div>
+            <div class="text-[11px] text-slate-400 font-mono truncate">${safeHtml(s.id)} • ${safeHtml(s.type)}</div>
+          </div>
+          ${attackPill}
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center bg-slate-950/60 rounded-xl p-2 border border-slate-800/70">
+          <div>
+            <div class="text-[10px] text-slate-500">CPU</div>
+            <div class="text-xs font-bold font-mono text-white">${cpu}%</div>
+          </div>
+          <div>
+            <div class="text-[10px] text-slate-500">RAM</div>
+            <div class="text-xs font-bold font-mono text-cyan-300">${ram}%</div>
+          </div>
+          <div>
+            <div class="text-[10px] text-slate-500">NET RX</div>
+            <div class="text-xs font-bold font-mono text-emerald-300">${rx}</div>
+          </div>
+        </div>
+        <div class="flex items-center justify-between pt-0.5">
+          <div class="text-[10px] font-mono flex items-center gap-1.5">${statusDot}</div>
+          <div class="flex items-center gap-1.5">${installBtn}${deleteBtn}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
 async function populateGlobalNodeSelector() {
   try {
     const res = await fetch(apiUrl('/api/servers'));
     const servers = await res.json();
     state.serversList = servers;
+    renderFleetCards(servers);
+
     const selector = document.getElementById('global-node-selector');
     if (!selector) return;
 
@@ -358,8 +455,8 @@ async function populateGlobalNodeSelector() {
     servers.forEach(s => {
       const opt = document.createElement('option');
       opt.value = s.id;
-      const statusIcon = s.status === 'online' ? '🟢' : s.status === 'degraded' ? '🟡' : '🔴';
-      opt.textContent = `${statusIcon} ${s.name} (${s.target || s.type})`;
+      const statusIcon = s.is_under_attack ? '🚨' : s.status === 'online' ? '🟢' : s.status === 'degraded' ? '🟡' : '🔴';
+      opt.textContent = `${statusIcon} ${s.name}${s.is_under_attack ? ' [DISERANG]' : ''}`;
       selector.appendChild(opt);
     });
 
@@ -369,6 +466,106 @@ async function populateGlobalNodeSelector() {
   } catch (err) {
     console.error('Failed to populate node selector:', err);
   }
+}
+
+function openAddServerModal() {
+  const modal = document.getElementById('modal-add-server');
+  const resultBox = document.getElementById('new-srv-result');
+  if (resultBox) resultBox.classList.add('hidden');
+  if (modal) modal.classList.remove('hidden');
+}
+
+function closeAddServerModal() {
+  const modal = document.getElementById('modal-add-server');
+  if (modal) modal.classList.add('hidden');
+}
+
+function toggleNewServerTargetInput() {
+  const type = document.getElementById('new-srv-type')?.value;
+  const wrap = document.getElementById('new-srv-target-wrap');
+  if (wrap) {
+    wrap.querySelector('label').textContent = type === 'agent'
+      ? 'IP / URL Target (Opsional untuk Agent)'
+      : 'URL / Host:Port Target Probe (Contoh: https://example.com)';
+  }
+}
+
+async function handleCreateServer(event) {
+  event.preventDefault();
+  const name = document.getElementById('new-srv-name').value.trim();
+  const type = document.getElementById('new-srv-type').value;
+  const tags = document.getElementById('new-srv-tags').value.trim();
+  const target = document.getElementById('new-srv-target').value.trim();
+  const btn = document.getElementById('btn-create-srv');
+
+  btn.disabled = true;
+  try {
+    const res = await authFetch('/api/servers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, type, tags, target })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast('Gagal Menambah Server', data.error || 'Sesi admin tidak valid.', 'danger');
+      return;
+    }
+
+    await populateGlobalNodeSelector();
+    if (data.token) {
+      document.getElementById('install-srv-title').textContent = `Server "${data.name}" Aktif! Jalankan perintah ini di device target:`;
+      document.getElementById('cmd-install-linux').textContent = data.install_command_linux;
+      document.getElementById('cmd-install-win').textContent = data.install_command_windows;
+      document.getElementById('new-srv-result').classList.remove('hidden');
+    } else {
+      closeAddServerModal();
+    }
+    document.getElementById('form-add-server').reset();
+    showToast('Server Didaftarkan', `${data.name} berhasil ditambahkan ke armada.`, 'success');
+  } catch (err) {
+    showToast('Error', 'Gagal mendaftarkan server baru.', 'danger');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function showServerInstallCommands(serverId) {
+  const srv = state.serversList.find(s => s.id === serverId);
+  if (!srv || !srv.token) return;
+  const baseUrl = (APP_CONFIG.API_BASE_URL || window.location.origin).replace(/\/+$/, '');
+  openAddServerModal();
+  document.getElementById('install-srv-title').textContent = `Perintah Agent untuk "${srv.name}":`;
+  document.getElementById('cmd-install-linux').textContent = `curl -sSL "${baseUrl}/install.sh?token=${srv.token}&target_port=8080" | bash`;
+  document.getElementById('cmd-install-win').textContent = `iwr "${baseUrl}/install.ps1?token=${srv.token}&target_port=8080" -UseBasicParsing | iex`;
+  document.getElementById('new-srv-result').classList.remove('hidden');
+}
+
+async function deleteManagedServer(serverId, event) {
+  if (event) event.stopPropagation();
+  if (!confirm(`Hapus server "${serverId}" beserta riwayat metriknya?`)) return;
+  try {
+    const res = await authFetch(`/api/servers/${encodeURIComponent(serverId)}`, { method: 'DELETE' });
+    if (res.ok) {
+      if (state.selectedNodeId === serverId) state.selectedNodeId = 'all';
+      await populateGlobalNodeSelector();
+      syncNetdataNow();
+      showToast('Server Dihapus', `Node ${serverId} dihapus dari armada.`, 'info');
+    } else {
+      const d = await res.json();
+      showToast('Gagal Hapus', d.error || 'Autentikasi diperlukan.', 'danger');
+    }
+  } catch (err) {
+    showToast('Error', 'Gagal menghapus server.', 'danger');
+  }
+}
+
+async function copyTextCommand(elemId) {
+  const txt = document.getElementById(elemId)?.textContent || '';
+  if (!txt) return;
+  try {
+    await navigator.clipboard.writeText(txt);
+    showToast('Disalin', 'Perintah instalasi disalin ke clipboard.', 'success');
+  } catch (_) {}
 }
 
 function onGlobalNodeChange(nodeId) {
@@ -422,7 +619,10 @@ function renderNetdataHostInfo(info) {
   if (ndHost) ndHost.textContent = info.hostname;
   const ndBadge = document.getElementById('nd-connection-badge');
   if (ndBadge) {
-    if (info.online) {
+    if (info.online && info.remote_agent) {
+      ndBadge.className = 'text-xs font-normal px-2.5 py-1 rounded-lg bg-cyan-950/70 text-cyan-300 border border-cyan-700/70 font-mono';
+      ndBadge.textContent = 'ONLINE (REMOTE AGENT)';
+    } else if (info.online) {
       ndBadge.className = 'text-xs font-normal px-2.5 py-1 rounded-lg bg-emerald-950/60 text-emerald-400 border border-emerald-800/60 font-mono';
       ndBadge.textContent = 'ONLINE';
     } else {

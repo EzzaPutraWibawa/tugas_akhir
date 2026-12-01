@@ -159,7 +159,18 @@ const SCHEMA_STATEMENTS = [
     incident_id TEXT,
     request_count INTEGER DEFAULT 0,
     created_at INTEGER NOT NULL
-  )`
+  )`,
+  `CREATE TABLE IF NOT EXISTS remote_commands (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    server_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    level INTEGER DEFAULT 0,
+    status TEXT DEFAULT 'PENDING',
+    result_json TEXT,
+    created_at INTEGER NOT NULL,
+    executed_at INTEGER
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_remote_cmds_srv ON remote_commands(server_id, status)`
 ];
 
 async function ensureMissingColumns(tableName, columns) {
@@ -376,6 +387,7 @@ const DB = {
     await client.batch([
       { sql: 'DELETE FROM metrics WHERE server_id = ?', args: [id] },
       { sql: 'DELETE FROM incidents WHERE server_id = ?', args: [id] },
+      { sql: 'DELETE FROM remote_commands WHERE server_id = ?', args: [id] },
       { sql: 'DELETE FROM servers WHERE id = ?', args: [id] }
     ], 'write');
   },
@@ -912,6 +924,72 @@ const DB = {
       by_attack_vector: byVector,
       by_device_os: byDevice.distribution
     };
+  },
+
+  // ----------------------------------------------------
+  // REMOTE COMMAND QUEUE & PER-NODE ATTACK STATUS
+  // ----------------------------------------------------
+  async enqueueRemoteCommand({ server_id, action, level = 0 }) {
+    const now = Date.now();
+    const res = await queryRun(
+      `INSERT INTO remote_commands (server_id, action, level, status, created_at)
+       VALUES (?, ?, ?, 'PENDING', ?)`,
+      [server_id, action, Number(level) || 0, now]
+    );
+    return {
+      id: Number(res.lastInsertRowid || 0),
+      server_id,
+      action,
+      level: Number(level) || 0,
+      status: 'PENDING',
+      created_at: now
+    };
+  },
+
+  async getPendingRemoteCommands(serverId) {
+    return queryAll(
+      `SELECT id, server_id, action, level, status, created_at
+       FROM remote_commands
+       WHERE server_id = ? AND status = 'PENDING'
+       ORDER BY id ASC
+       LIMIT 5`,
+      [serverId]
+    );
+  },
+
+  async ackRemoteCommand(id, serverId, status = 'COMPLETED', result = {}) {
+    await queryRun(
+      `UPDATE remote_commands
+       SET status = ?, result_json = ?, executed_at = ?
+       WHERE id = ? AND server_id = ?`,
+      [status, typeof result === 'string' ? result : JSON.stringify(result), Date.now(), Number(id), serverId]
+    );
+  },
+
+  async getLatestDdosByServer(windowMs = 120000) {
+    const rows = await queryAll(`
+      SELECT d.*
+      FROM ddos_incidents d
+      INNER JOIN (
+        SELECT server_id, MAX(created_at) AS max_ts
+        FROM ddos_incidents
+        GROUP BY server_id
+      ) grp ON d.server_id = grp.server_id AND d.created_at = grp.max_ts
+      ORDER BY d.created_at DESC
+    `);
+
+    const now = Date.now();
+    const map = {};
+    for (const r of rows) {
+      const ageMs = now - Number(r.created_at || 0);
+      const isRecovered = r.recovered_at !== null && r.recovered_at !== undefined;
+      map[r.server_id] = {
+        ...r,
+        is_recent: ageMs <= windowMs,
+        is_under_attack: ageMs <= windowMs && !isRecovered && r.status !== 'NORMAL'
+      };
+    }
+    return map;
   },
 
   async getDdosSummaryStats() {

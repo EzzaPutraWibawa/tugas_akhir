@@ -30,6 +30,12 @@
   force = true
 
 [[redirects]]
+  from = "/install.ps1"
+  to = "/.netlify/functions/api/install.ps1"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/agent/*"
   to = "/.netlify/functions/api/agent/:splat"
   status = 200
