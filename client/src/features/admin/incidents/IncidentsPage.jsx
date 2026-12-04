@@ -1,8 +1,11 @@
 import React from 'react';
 import { RefreshCw, Clock, ShieldCheck, Activity, CheckCircle2 } from 'lucide-react';
-import { formatDateTime } from '../../../utils/formatters';
+import { formatDateTime, formatDurationMs } from '../../../utils/formatters';
 
 export function IncidentsPage({ incidents, evalSummary, onRefresh }) {
+  const mttm = formatDurationMs(evalSummary?.avg_mttm_ms);
+  const mttr = formatDurationMs(evalSummary?.avg_mttr_ms);
+
   return (
     <section id="tab-incidents" className="space-y-5">
       <div className="tb-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -21,22 +24,39 @@ export function IncidentsPage({ incidents, evalSummary, onRefresh }) {
         </button>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-        <div className="tb-card rounded-2xl p-4">
-          <div className="text-xs text-slate-500 flex items-center gap-1.5"><ShieldCheck className="w-3.5 h-3.5 text-indigo-600" /> Total Insiden DDoS</div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">{evalSummary?.total_incidents ?? 0}</div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="tb-card rounded-2xl p-3.5 sm:p-4 min-w-0 overflow-hidden">
+          <div className="text-[11px] sm:text-xs text-slate-500 flex items-center gap-1.5 min-w-0">
+            <ShieldCheck className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+            <span className="truncate">Total Insiden DDoS</span>
+          </div>
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1 truncate">{evalSummary?.total_incidents ?? 0}</div>
         </div>
-        <div className="tb-card rounded-2xl p-4">
-          <div className="text-xs text-slate-500 flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-amber-600" /> Rata-rata MTTM</div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">{evalSummary?.avg_mttm_ms ?? 0} <span className="text-xs text-slate-500">ms</span></div>
+        <div className="tb-card rounded-2xl p-3.5 sm:p-4 min-w-0 overflow-hidden">
+          <div className="text-[11px] sm:text-xs text-slate-500 flex items-center gap-1.5 min-w-0">
+            <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span className="truncate">Rata-rata MTTM</span>
+          </div>
+          <div className="text-lg sm:text-2xl font-bold text-slate-900 mt-1 flex items-baseline gap-1 min-w-0">
+            <span className="truncate">{mttm.value}</span>
+            <span className="text-[11px] sm:text-xs text-slate-500 shrink-0">{mttm.unit}</span>
+          </div>
+          {mttm.rawLabel && <div className="text-[10px] text-slate-400 mt-0.5 truncate font-mono">{mttm.rawLabel}</div>}
         </div>
-        <div className="tb-card rounded-2xl p-4">
-          <div className="text-xs text-slate-500 flex items-center gap-1.5"><Activity className="w-3.5 h-3.5 text-emerald-600" /> Rata-rata MTTR</div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">{evalSummary?.avg_mttr_ms ?? 0} <span className="text-xs text-slate-500">ms</span></div>
+        <div className="tb-card rounded-2xl p-3.5 sm:p-4 min-w-0 overflow-hidden">
+          <div className="text-[11px] sm:text-xs text-slate-500 flex items-center gap-1.5 min-w-0">
+            <Activity className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span className="truncate">Rata-rata MTTR</span>
+          </div>
+          <div className="text-lg sm:text-2xl font-bold text-slate-900 mt-1 flex items-baseline gap-1 min-w-0">
+            <span className="truncate">{mttr.value}</span>
+            <span className="text-[11px] sm:text-xs text-slate-500 shrink-0">{mttr.unit}</span>
+          </div>
+          {mttr.rawLabel && <div className="text-[10px] text-slate-400 mt-0.5 truncate font-mono">{mttr.rawLabel}</div>}
         </div>
-        <div className="tb-card rounded-2xl p-4">
-          <div className="text-xs text-slate-500">Unique Attacker IPs</div>
-          <div className="text-2xl font-bold text-[#4348B5] mt-1">{evalSummary?.unique_attacker_ips ?? 0}</div>
+        <div className="tb-card rounded-2xl p-3.5 sm:p-4 min-w-0 overflow-hidden">
+          <div className="text-[11px] sm:text-xs text-slate-500 truncate">Unique Attacker IPs</div>
+          <div className="text-xl sm:text-2xl font-bold text-[#4348B5] mt-1 truncate">{evalSummary?.unique_attacker_ips ?? 0}</div>
         </div>
       </div>
 

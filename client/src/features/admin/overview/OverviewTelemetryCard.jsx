@@ -78,9 +78,9 @@ export function OverviewTelemetryCard({
   const activeAlarms = telemetry?.active_alarms || [];
 
   return (
-    <div className="tb-card rounded-2xl p-5 flex flex-col gap-4">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
+    <div className="tb-card rounded-2xl p-4 sm:p-5 flex flex-col gap-4 min-w-0 overflow-hidden">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-w-0">
+        <div className="min-w-0">
           <h2 className="text-base font-bold text-slate-900">
             {activeChart === 'cpu' ? 'CPU Utilization Time-Series' : 'Network Throughput Time-Series'}
           </h2>
@@ -89,7 +89,7 @@ export function OverviewTelemetryCard({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <div className="inline-flex rounded-lg border border-[#E5E9F2] bg-slate-50 p-0.5">
             <button
               type="button"
@@ -131,17 +131,17 @@ export function OverviewTelemetryCard({
         </div>
       </div>
 
-      <div className="h-64 w-full">
+      <div className="h-56 sm:h-64 w-full min-w-0 overflow-hidden">
         <ChartCanvas type="line" data={chartData} options={chartOptions} />
       </div>
 
-      <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-            <Server className="w-3.5 h-3.5 text-indigo-500" />
-            {hostInfo?.os_name || 'Unavailable'} ({hostInfo?.cores_total || 0} Cores)
+      <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 min-w-0">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 min-w-0">
+          <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 min-w-0">
+            <Server className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+            <span className="truncate">{hostInfo?.os_name || 'Unavailable'} ({hostInfo?.cores_total || 0} Cores)</span>
           </span>
-          <span>Kernel: {hostInfo?.kernel || '-'}</span>
+          <span className="break-all sm:break-normal text-[11px] sm:text-xs">Kernel: {hostInfo?.kernel || '-'}</span>
         </div>
 
         <div className="inline-flex items-center gap-1.5">

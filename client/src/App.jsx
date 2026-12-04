@@ -95,7 +95,7 @@ export default function App() {
   const attackCount = fleetData.servers.filter((s) => s.is_under_attack).length;
 
   return (
-    <div id="app-dashboard" className="min-h-screen flex flex-col bg-[#F4F6FA]">
+    <div id="app-dashboard" className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-[#F4F6FA]">
       <AdminHeader
         user={auth.user}
         activeTab={activeTab}
@@ -109,7 +109,7 @@ export default function App() {
         pwa={pwa}
       />
 
-      <main className="flex-1 w-full px-3 sm:px-6 lg:px-8 pt-4 pb-24 md:py-6">
+      <main className="flex-1 w-full max-w-full min-w-0 px-3 sm:px-6 lg:px-8 pt-4 pb-24 md:py-6">
         {activeTab === 'overview' && (
           <OverviewPage overviewData={overviewData} fleetData={fleetData} onNavigateTab={handleSelectTab} />
         )}

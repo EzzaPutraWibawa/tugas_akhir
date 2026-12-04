@@ -12,8 +12,11 @@
   --tb-muted: #64748b;
 }
 
-html, body {
+html, body, #root {
+  width: 100%;
+  max-width: 100%;
   min-height: 100dvh;
+  overflow-x: clip;
   overscroll-behavior-y: contain;
   -webkit-tap-highlight-color: transparent;
 }
@@ -22,7 +25,6 @@ body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   background-color: var(--tb-bg);
   color: var(--tb-text);
-  overflow-x: hidden;
   touch-action: manipulation;
 }
 

@@ -49,12 +49,12 @@ export function MitigationPage({ servers, ddosData }) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto max-w-full min-w-0">
           <select
             aria-label="Target node mitigasi"
             value={targetServerId}
             onChange={(e) => setTargetServerId(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800"
+            className="w-full sm:w-auto max-w-full min-w-0 truncate px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800"
           >
             {servers.map((s) => (
               <option key={s.id} value={s.id}>

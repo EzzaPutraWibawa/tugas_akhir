@@ -9,6 +9,15 @@ export function formatKbps(val) {
   return `${Math.round(num * 10) / 10} KB/s`;
 }
 
+export function formatDurationMs(rawMs) {
+  const ms = Number(rawMs || 0);
+  if (ms <= 0) return { value: '0', unit: 'ms', rawLabel: '' };
+  if (ms < 1000) return { value: String(Math.round(ms * 10) / 10), unit: 'ms', rawLabel: '' };
+  if (ms < 60000) return { value: (ms / 1000).toFixed(2), unit: 'dtk', rawLabel: `${Math.round(ms)} ms` };
+  if (ms < 3600000) return { value: (ms / 60000).toFixed(1), unit: 'mnt', rawLabel: `${Math.round(ms / 1000)} dtk` };
+  return { value: (ms / 3600000).toFixed(1), unit: 'jam', rawLabel: `${Math.round(ms / 60000)} mnt` };
+}
+
 export function formatUptime(seconds) {
   const sec = Number(seconds || 0);
   if (sec <= 0) return '-';

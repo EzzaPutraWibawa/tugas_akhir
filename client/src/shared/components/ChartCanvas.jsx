@@ -78,8 +78,8 @@ export function ChartCanvas({
   }, [data]);
 
   return (
-    <div className={`relative ${className}`}>
-      <canvas ref={canvasRef} />
+    <div className={`relative min-w-0 max-w-full overflow-hidden ${className}`}>
+      <canvas ref={canvasRef} style={{ maxWidth: '100%' }} />
       {showEmptyOverlay && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <span className="px-3 py-1 rounded-lg bg-slate-50/90 border border-slate-200 text-[11px] text-slate-400">

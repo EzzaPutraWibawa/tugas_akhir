@@ -108,24 +108,24 @@ export function FleetHeaderSection({
         })}
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
-        <div className="tb-card rounded-xl p-3.5">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-3.5">
+        <div className="tb-card rounded-xl p-3.5 min-w-0 overflow-hidden">
           <div className="text-[11px] text-slate-500 flex items-center gap-1.5"><Server className="w-3.5 h-3.5 text-indigo-600" /> Total Node</div>
           <div className="text-xl font-bold text-slate-900 mt-1">{total}</div>
         </div>
-        <div className="tb-card rounded-xl p-3.5">
+        <div className="tb-card rounded-xl p-3.5 min-w-0 overflow-hidden">
           <div className="text-[11px] text-slate-500">Node Online</div>
           <div className="text-xl font-bold text-emerald-600 mt-1">{online}</div>
         </div>
-        <div className="tb-card rounded-xl p-3.5">
+        <div className="tb-card rounded-xl p-3.5 min-w-0 overflow-hidden">
           <div className="text-[11px] text-slate-500">Sedang Diserang</div>
           <div className={`text-xl font-bold mt-1 ${attacked > 0 ? 'text-rose-600' : 'text-slate-900'}`}>{attacked}</div>
         </div>
-        <div className="tb-card rounded-xl p-3.5">
+        <div className="tb-card rounded-xl p-3.5 min-w-0 overflow-hidden">
           <div className="text-[11px] text-slate-500 flex items-center gap-1.5"><Cpu className="w-3.5 h-3.5 text-indigo-600" /> Rata-rata CPU</div>
           <div className="text-xl font-bold text-slate-900 mt-1">{avgCpu}%</div>
         </div>
-        <div className="tb-card rounded-xl p-3.5 col-span-2 lg:col-span-1">
+        <div className="tb-card rounded-xl p-3.5 col-span-2 lg:col-span-1 min-w-0 overflow-hidden">
           <div className="text-[11px] text-slate-500 flex items-center gap-1.5"><Activity className="w-3.5 h-3.5 text-indigo-600" /> Health Score</div>
           <div className="text-xl font-bold text-[#4348B5] mt-1">{healthScore}%</div>
         </div>

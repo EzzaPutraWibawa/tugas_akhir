@@ -54,7 +54,7 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        <form onSubmit={handleSave} className="xl:col-span-7 space-y-5 text-xs">
+        <form onSubmit={handleSave} className="xl:col-span-7 space-y-5 text-xs min-w-0">
           <div className="tb-card rounded-2xl p-5 space-y-4">
             <div className="flex items-center gap-2">
               <Cpu className="w-4 h-4 text-indigo-600" />
@@ -120,7 +120,7 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
           </div>
         </form>
 
-        <div className="xl:col-span-5 space-y-5">
+        <div className="xl:col-span-5 space-y-5 min-w-0">
           <div className="tb-card rounded-2xl p-5 space-y-2 text-xs">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">

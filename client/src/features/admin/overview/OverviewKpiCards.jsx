@@ -23,53 +23,53 @@ export function OverviewKpiCards({ telemetry, servers }) {
   const dashOffset = circumference - (healthPct / 100) * circumference;
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-      <div className="tb-card rounded-2xl p-4 flex items-center justify-between gap-3">
-        <div>
-          <div className="text-xs font-medium text-slate-500">CPU Load</div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">
+    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 min-w-0">
+      <div className="tb-card rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+        <div className="min-w-0">
+          <div className="text-xs font-medium text-slate-500 truncate">CPU Load</div>
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
             {cpuTotal}<span className="text-sm font-medium text-slate-500 ml-0.5">%</span>
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">User space: {cpuUser}%</div>
+          <div className="text-[11px] text-slate-400 mt-1 truncate">User space: {cpuUser}%</div>
         </div>
-        <div className="w-11 h-11 rounded-full bg-rose-50 border border-rose-100 flex items-center justify-center shrink-0">
+        <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-rose-50 border border-rose-100 flex items-center justify-center shrink-0">
           <Cpu className="w-5 h-5 text-rose-500" />
         </div>
       </div>
 
-      <div className="tb-card rounded-2xl p-4 flex items-center justify-between gap-3">
-        <div>
-          <div className="text-xs font-medium text-slate-500">Memory RAM</div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">
+      <div className="tb-card rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+        <div className="min-w-0">
+          <div className="text-xs font-medium text-slate-500 truncate">Memory RAM</div>
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
             {ramPct}<span className="text-sm font-medium text-slate-500 ml-0.5">%</span>
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">
+          <div className="text-[11px] text-slate-400 mt-1 truncate">
             {ramUsed} / {ramTotal} GB
           </div>
         </div>
-        <div className="w-11 h-11 rounded-full bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
+        <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
           <HardDrive className="w-5 h-5 text-indigo-600" />
         </div>
       </div>
 
-      <div className="tb-card rounded-2xl p-4 flex items-center justify-between gap-3">
-        <div>
-          <div className="text-xs font-medium text-slate-500">Network I/O</div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">
+      <div className="tb-card rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+        <div className="min-w-0">
+          <div className="text-xs font-medium text-slate-500 truncate">Network I/O</div>
+          <div className="text-lg sm:text-2xl font-bold text-slate-900 mt-1 truncate">
             {formatKbps(rxKbps + txKbps)}
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">
-            RX {Math.round(rxKbps)} / TX {Math.round(txKbps)} KB/s
+          <div className="text-[11px] text-slate-400 mt-1 truncate">
+            RX {Math.round(rxKbps)} / TX {Math.round(txKbps)}
           </div>
         </div>
-        <div className="w-11 h-11 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
+        <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
           <Network className="w-5 h-5 text-slate-600" />
         </div>
       </div>
 
-      <div className="tb-card rounded-2xl p-4 flex items-center gap-3.5">
-        <div className="relative w-16 h-16 shrink-0 flex items-center justify-center">
-          <svg className="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
+      <div className="tb-card rounded-2xl p-3.5 sm:p-4 flex items-center gap-2.5 sm:gap-3.5 min-w-0 overflow-hidden">
+        <div className="relative w-12 h-12 sm:w-16 sm:h-16 shrink-0 flex items-center justify-center">
+          <svg className="w-12 h-12 sm:w-16 sm:h-16 -rotate-90" viewBox="0 0 64 64">
             <circle cx="32" cy="32" r={radius} stroke="#ECEFFE" strokeWidth="6" fill="none" />
             <circle
               cx="32"
@@ -83,14 +83,14 @@ export function OverviewKpiCards({ telemetry, servers }) {
               strokeDashoffset={dashOffset}
             />
           </svg>
-          <Activity className="w-4 h-4 text-[#4F46E5] absolute" />
+          <Activity className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#4F46E5] absolute" />
         </div>
-        <div>
-          <div className="text-xs font-medium text-slate-500">Fleet Health</div>
-          <div className="text-2xl font-bold text-[#4348B5] leading-tight">
+        <div className="min-w-0">
+          <div className="text-xs font-medium text-slate-500 truncate">Fleet Health</div>
+          <div className="text-xl sm:text-2xl font-bold text-[#4348B5] leading-tight">
             {healthPct}%
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">
+          <div className="text-[11px] text-slate-400 mt-0.5 truncate">
             {onlineSrv}/{totalSrv} Online
           </div>
         </div>

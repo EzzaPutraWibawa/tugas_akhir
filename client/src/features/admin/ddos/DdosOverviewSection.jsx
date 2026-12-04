@@ -69,18 +69,18 @@ export function DdosOverviewSection({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="tb-card rounded-2xl p-4 flex items-center justify-between">
-          <div>
-            <div className="text-xs text-slate-500">Total Insiden DDoS</div>
-            <div className="text-2xl font-bold text-slate-900 mt-1">{totalIncidents}</div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+        <div className="tb-card rounded-2xl p-4 flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+          <div className="min-w-0">
+            <div className="text-xs text-slate-500 truncate">Total Insiden DDoS</div>
+            <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1 truncate">{totalIncidents}</div>
           </div>
           <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center">
             <AlertOctagon className="w-5 h-5 text-rose-500" />
           </div>
         </div>
 
-        <div className="tb-card rounded-2xl p-4 flex items-center justify-between">
+        <div className="tb-card rounded-2xl p-4 flex items-center justify-between gap-2 min-w-0 overflow-hidden">
           <div>
             <div className="text-xs text-slate-500">IP Penyerang Diblokir</div>
             <div className="text-2xl font-bold text-slate-900 mt-1">{totalBlocked}</div>
@@ -90,7 +90,7 @@ export function DdosOverviewSection({
           </div>
         </div>
 
-        <div className="tb-card rounded-2xl p-4 flex items-center justify-between">
+        <div className="tb-card rounded-2xl p-4 flex items-center justify-between gap-2 min-w-0 overflow-hidden">
           <div className="min-w-0 pr-2">
             <div className="text-xs text-slate-500">Dominasi OS Penyerang</div>
             <div className="text-base font-bold text-slate-900 mt-1 truncate">{dominantOs}</div>
@@ -100,10 +100,10 @@ export function DdosOverviewSection({
           </div>
         </div>
 
-        <div className="tb-card rounded-2xl p-4 flex items-center justify-between">
-          <div>
-            <div className="text-xs text-slate-500">Level Pertahanan Aktif</div>
-            <div className="text-2xl font-bold text-[#4348B5] mt-1">Level {level}</div>
+        <div className="tb-card rounded-2xl p-4 flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+          <div className="min-w-0">
+            <div className="text-xs text-slate-500 truncate">Level Pertahanan Aktif</div>
+            <div className="text-xl sm:text-2xl font-bold text-[#4348B5] mt-1 truncate">Level {level}</div>
           </div>
           <div className="w-10 h-10 rounded-full bg-[#ECEFFE] flex items-center justify-center">
             <ShieldCheck className="w-5 h-5 text-[#4348B5]" />

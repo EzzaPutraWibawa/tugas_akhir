@@ -44,8 +44,8 @@ export function OverviewPage({
         hostInfo={hostInfo}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-8 space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">
+        <div className="lg:col-span-8 min-w-0 space-y-5">
           <OverviewKpiCards telemetry={telemetry} servers={servers} />
           <OverviewTelemetryCard
             hostInfo={hostInfo}
@@ -57,7 +57,7 @@ export function OverviewPage({
           />
         </div>
 
-        <div className="lg:col-span-4">
+        <div className="lg:col-span-4 min-w-0">
           <OverviewBentoRight servers={servers} />
         </div>
       </div>
