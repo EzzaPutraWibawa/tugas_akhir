@@ -116,7 +116,7 @@ async function runTests() {
     console.log(' -> OK (Server pengujian berhasil dihapus)');
 
     console.log('\n======================================================');
-    console.log('🎉 SEMUA PENGUJIAN OTOMATIS BERHASIL (100% PASS)');
+    console.log('[PASS] SEMUA PENGUJIAN OTOMATIS BERHASIL (100% PASS)');
     console.log('======================================================');
     const TailscaleBridge = require('./services/tailscale_bridge');
     TailscaleBridge.stopBridge();
@@ -125,7 +125,7 @@ async function runTests() {
     }, 100);
 
   } catch (err) {
-    console.error('\n❌ PENGUJIAN GAGAL:', err);
+    console.error('\n[FAIL] PENGUJIAN GAGAL:', err);
     process.exit(1);
   }
 }

@@ -7,7 +7,7 @@ async function runTests() {
   let passed = 0;
 
   console.log('====================================================');
-  console.log('🧪 ServerPulse Forensic Extractor Test Suite');
+  console.log('[TEST] ServerPulse Forensic Extractor Test Suite');
   console.log('====================================================');
 
   // 1. Exclude Netdata /stub_status polling & extract real external/mesh attackers
@@ -28,7 +28,7 @@ async function runTests() {
     assert.strictEqual(attackers[0].request_count, 3);
     assert.strictEqual(attackers[1].ip, '100.91.20.103');
     assert.strictEqual(attackers[1].user_agent, 'python-requests/2.31.0');
-    console.log('✅ Test 1 Passed: Nginx log parser filters Netdata /stub_status and normalizes real IPs');
+    console.log('[OK] Test 1 Passed: Nginx log parser filters Netdata /stub_status and normalizes real IPs');
     passed++;
   }
 
@@ -45,7 +45,7 @@ async function runTests() {
     assert.strictEqual(sockAttackers.length, 2, 'Expected 2 TCP peer attackers on port 80');
     assert(sockAttackers.some(a => a.ip === '172.25.10.99' && a.attack_vector === 'Layer 4 TCP SYN Flood'));
     assert(sockAttackers.some(a => a.ip === '100.82.14.55' && a.target_port === 80));
-    console.log('✅ Test 2 Passed: ss socket parser detects SYN-RECV attackers and excludes management ports');
+    console.log('[OK] Test 2 Passed: ss socket parser detects SYN-RECV attackers and excludes management ports');
     passed++;
   }
 
@@ -61,7 +61,7 @@ async function runTests() {
 
     assert.strictEqual(parseNginxAccessLog(netdataOnly).length, 0);
     assert.strictEqual(normalizeIp('[::ffff:192.168.1.5]'), '192.168.1.5');
-    console.log('✅ Test 3 Passed: Loopback Netdata polling never misclassified as attacker');
+    console.log('[OK] Test 3 Passed: Loopback Netdata polling never misclassified as attacker');
     passed++;
   }
 
@@ -70,7 +70,7 @@ async function runTests() {
     const live = await ForensicExtractor.extractTopAttackers({ attackType: 'HTTP Test' });
     assert(Array.isArray(live), 'extractTopAttackers must return an array');
     assert(!live.some(a => a.ip === '192.168.56.105'), 'Must not fabricate hardcoded 192.168.56.105');
-    console.log(`✅ Test 4 Passed: Live forensic extractor executed cleanly (${live.length} active external attacker(s))`);
+    console.log(`[OK] Test 4 Passed: Live forensic extractor executed cleanly (${live.length} active external attacker(s))`);
     passed++;
   }
 
@@ -88,14 +88,14 @@ async function runTests() {
     const binaryChunk = Buffer.from([0x16, 0x03, 0x01, 0x00, 0x05]);
     assert.deepStrictEqual(TailscaleBridge.injectForwardedHeaders(binaryChunk, '100.82.14.55'), binaryChunk);
 
-    console.log('✅ Test 5 Passed: TailscaleBridge real-IP header injection works for HTTP/Slowloris and ignores binary/pre-forwarded chunks');
+    console.log('[OK] Test 5 Passed: TailscaleBridge real-IP header injection works for HTTP/Slowloris and ignores binary/pre-forwarded chunks');
     passed++;
   }
 
-  console.log(`\n🎉 Forensic Extractor Tests: ${passed}/5 PASSED`);
+  console.log(`\n[PASS] Forensic Extractor Tests: ${passed}/5 PASSED`);
 }
 
 runTests().catch((err) => {
-  console.error('❌ Test Failed:', err);
+  console.error('[FAIL] Test Failed:', err);
   process.exit(1);
 });

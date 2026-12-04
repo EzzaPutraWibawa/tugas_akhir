@@ -50,7 +50,7 @@ async function main() {
   }
 
   console.log('====================================================');
-  console.log('🚀 Migrasi ServerPulse SQLite -> Turso Cloud');
+  console.log('Migrasi ServerPulse SQLite -> Turso Cloud');
   console.log(`   Source       : ${sourcePath}`);
   console.log(`   Target       : ${targetUrl.startsWith('file:') ? targetUrl : 'Turso Cloud (' + targetUrl.split('@').pop() + ')'}`);
   console.log(`   Filter Dummy : ${includeDummy ? 'Tidak (migrasi semua)' : 'Ya (hapus unit-test & simulasi)'}`);
@@ -217,15 +217,15 @@ async function main() {
 
   src.close();
 
-  console.log('\n📊 Verifikasi jumlah baris di database target:');
+  console.log('\n[STATS] Verifikasi jumlah baris di database target:');
   for (const tbl of ['admin_users', 'settings', 'servers', 'incidents', 'ddos_incidents', 'attacker_profiles', 'metrics']) {
     const res = await client.execute(`SELECT COUNT(*) as c FROM ${tbl}`);
     console.log(`   - ${tbl.padEnd(20)}: ${Number(res.rows[0]?.c || 0)} baris`);
   }
-  console.log('\n✅ Migrasi selesai dengan sukses!');
+  console.log('\n[OK] Migrasi selesai dengan sukses!');
 }
 
 main().catch((err) => {
-  console.error('\n❌ Migrasi gagal:', err.message || err);
+  console.error('\n[FAIL] Migrasi gagal:', err.message || err);
   process.exit(1);
 });

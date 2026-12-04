@@ -127,7 +127,7 @@ function bindListener(bindIp, targetPort, localPort, label) {
     srv.listen(targetPort, bindIp, () => {
       isBridgeActive = true;
       activeBindings.push(`${bindIp}:${targetPort}`);
-      console.log(`🌐 [${label}] Ingress Bridge AKTIF di ${bindIp}:${targetPort} -> WSL 127.0.0.1:${localPort} (Real-IP XFF aktif)`);
+      console.log(`[${label}] Ingress Bridge AKTIF di ${bindIp}:${targetPort} -> WSL 127.0.0.1:${localPort} (Real-IP XFF aktif)`);
     });
     bridgeServers.push(srv);
     return true;

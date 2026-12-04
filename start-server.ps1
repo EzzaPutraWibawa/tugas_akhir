@@ -16,13 +16,18 @@ Write-Host "   Closed-Loop Automation Mitigasi DDoS 3 Level (WSL 2)" -Foreground
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host ""
 
-# 1. Cek Node Modules
-Write-Host "[1/3] Memeriksa dependensi modul Node.js..." -ForegroundColor White
+# 1. Cek Node Modules & React Build
+Write-Host "[1/4] Memeriksa dependensi modul Node.js..." -ForegroundColor White
 if (-not (Test-Path "$appDir\node_modules")) {
     Write-Host "   Mengunduh dependensi npm..." -ForegroundColor Yellow
     npm install
 } else {
-    Write-Host "   ✅ Node modules tersedia." -ForegroundColor Green
+    Write-Host "   [OK] Node modules tersedia." -ForegroundColor Green
+}
+
+if (-not (Test-Path "$appDir\dist\index.html")) {
+    Write-Host "   Membangun bundle frontend React + Vite (dist/)..." -ForegroundColor Yellow
+    npm run build
 }
 
 # 2. Cek dan Bersihkan Port 3000 jika Terpakai
@@ -48,9 +53,9 @@ if ($publicWifi -and -not $fwOk) {
 
 # 4. Jalankan Server
 Write-Host "`n[4/4] Mengaktifkan ServerPulse Backend..." -ForegroundColor White
-Write-Host "   • Dashboard UI  : http://localhost:3000" -ForegroundColor Green
-Write-Host "   • Login Default : admin / admin123" -ForegroundColor Yellow
-Write-Host "   • Target Netdata: http://localhost:19999" -ForegroundColor Green
+Write-Host "   * Dashboard UI  : http://localhost:3000" -ForegroundColor Green
+Write-Host "   * Login Default : admin / admin123" -ForegroundColor Yellow
+Write-Host "   * Target Netdata: http://localhost:19999" -ForegroundColor Green
 Write-Host ""
 
 Start-Process "http://localhost:3000"

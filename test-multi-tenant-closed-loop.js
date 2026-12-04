@@ -19,7 +19,7 @@ process.env.ENABLE_BACKGROUND_WORKERS = 'false';
 
 async function runMultiTenantTests() {
   console.log('================================================================');
-  console.log('🏢 ServerPulse Multi-Company & Closed-Loop Self-Healing Suite');
+  console.log('[ENTERPRISE] ServerPulse Multi-Company & Closed-Loop Self-Healing Suite');
   console.log('================================================================');
 
   const { app, initApp } = require('./server');
@@ -69,7 +69,7 @@ async function runMultiTenantTests() {
     });
     assert.strictEqual(srvBRes.status, 201);
     const srvB = await srvBRes.json();
-    console.log('✅ Test 1 Passed: Server lintas perusahaan terdaftar (PT Alpha & CV Beta)');
+    console.log('[OK] Test 1 Passed: Server lintas perusahaan terdaftar (PT Alpha & CV Beta)');
 
     // 3. Push Heartbeat metrics from different Public IPs & Private LAN IPs + verify Dual-IP & Policy Sync
     const hbARes = await fetch(`${baseUrl}/api/metrics`, {
@@ -97,7 +97,7 @@ async function runMultiTenantTests() {
       body: JSON.stringify({ cpu_percent: 12.0, memory_percent: 31.0, private_ip: '192.168.50.20' })
     });
     assert.strictEqual(hbBRes.status, 200);
-    console.log('✅ Test 2 Passed: Dual-IP (Public IP & LAN IP) otomatis terpetakan tanpa bentrok');
+    console.log('[OK] Test 2 Passed: Dual-IP (Public IP & LAN IP) otomatis terpetakan tanpa bentrok');
 
     // 4. Update policy on Server A (MANUAL + Whitelist IP) & confirm next heartbeat syncs it
     const polRes = await fetch(`${baseUrl}/api/servers/${srvA.id}/policy`, {
@@ -118,7 +118,7 @@ async function runMultiTenantTests() {
     assert.strictEqual(hbA2.policy.closed_loop_mode, 'MANUAL');
     assert.strictEqual(hbA2.policy.rate_limit_per_10s, 35);
     assert(hbA2.policy.whitelist_ips.includes('10.10.1.99'));
-    console.log('✅ Test 3 Passed: Policy Sync Hub -> Agent bekerja via heartbeat response');
+    console.log('[OK] Test 3 Passed: Policy Sync Hub -> Agent bekerja via heartbeat response');
 
     // 5. Report attack ONLY on PT Alpha -> CV Beta must remain AMAN/NORMAL; then recover PT Alpha specifically
     const alertRes = await fetch(`${baseUrl}/api/node/alert`, {
@@ -148,7 +148,7 @@ async function runMultiTenantTests() {
     assert.strictEqual(recRes.status, 200);
     const fleet2 = await (await fetch(`${baseUrl}/api/servers`, { headers: adminHdr })).json();
     assert.strictEqual(fleet2.find(s => s.id === srvA.id).is_under_attack, false);
-    console.log('✅ Test 4 Passed: Isolasi deteksi serangan & self-healing recovery per server akurat');
+    console.log('[OK] Test 4 Passed: Isolasi deteksi serangan & self-healing recovery per server akurat');
 
     // 6. RBAC Tenant Company Admin isolation test
     const createOp = await fetch(`${baseUrl}/api/auth/users`, {
@@ -169,7 +169,7 @@ async function runMultiTenantTests() {
     assert(scopedFleet.every(s => s.company_name === 'PT Alpha Nusantara'), 'Tenant operator must ONLY see own company servers');
     const forbiddenCheck = await fetch(`${baseUrl}/api/servers/${srvB.id}/check`, { method: 'POST', headers: opHdr });
     assert.strictEqual(forbiddenCheck.status, 403, 'Tenant operator cannot inspect another company server');
-    console.log('✅ Test 5 Passed: Isolasi RBAC Multi-Tenant (company_admin vs superadmin)');
+    console.log('[OK] Test 5 Passed: Isolasi RBAC Multi-Tenant (company_admin vs superadmin)');
 
     // 7. Provisioning Kit & Install Script test
     const provRes = await fetch(`${baseUrl}/api/servers/${srvA.id}/provisioning`, { headers: adminHdr });
@@ -182,7 +182,7 @@ async function runMultiTenantTests() {
     const shRes = await fetch(`${baseUrl}/install.sh?token=${srvA.token}&service=1&firewall=iptables&ports=80,443`);
     const shText = await shRes.text();
     assert(shText.includes('serverpulse-agent.service') && shText.includes('--firewall-mode "iptables"'));
-    console.log('✅ Test 6 Passed: Enterprise Provisioning Kit (systemd, cloud-init, docker-compose) terverifikasi');
+    console.log('[OK] Test 6 Passed: Enterprise Provisioning Kit (systemd, cloud-init, docker-compose) terverifikasi');
 
     // 8. Termux Authorized Fleet Tester script & endpoint check (skips external 3rd-party probes)
     const fleetShRes = await fetch(`${baseUrl}/attack-fleet.sh`);
@@ -195,7 +195,7 @@ async function runMultiTenantTests() {
 
     const testerPyRes = await fetch(`${baseUrl}/agent/termux_fleet_tester.py`);
     assert.strictEqual(testerPyRes.status, 200);
-    console.log('✅ Test 7 Passed: /attack-fleet.sh & /agent/termux_fleet_tester.py aman tanpa probe eksternal');
+    console.log('[OK] Test 7 Passed: /attack-fleet.sh & /agent/termux_fleet_tester.py aman tanpa probe eksternal');
 
     // 9. Public HTTPS cross-network /node-guard/ routing & /api/tailscale/status public_hub_url
     const pubFleetSh = await (await fetch(`${baseUrl}/attack-fleet.sh`, {
@@ -206,9 +206,9 @@ async function runMultiTenantTests() {
     assert.strictEqual(ngMissing.status, 404, '/node-guard/ must only allow registered agent servers');
     const tsJson = await (await fetch(`${baseUrl}/api/tailscale/status`)).json();
     assert('public_hub_url' in tsJson, '/api/tailscale/status must expose public_hub_url');
-    console.log('✅ Test 8 Passed: Routing publik HTTPS (/node-guard/:id & public_hub_url) aman & terverifikasi');
+    console.log('[OK] Test 8 Passed: Routing publik HTTPS (/node-guard/:id & public_hub_url) aman & terverifikasi');
 
-    console.log('\n🎉 Multi-Company Enterprise Closed-Loop Tests: 8/8 PASSED!');
+    console.log('\n[PASS] Multi-Company Enterprise Closed-Loop Tests: 8/8 PASSED!');
   } finally {
     try { server.close(); } catch (_) {}
     try { require('./db').getClient().close(); } catch (_) {}
@@ -221,6 +221,6 @@ async function runMultiTenantTests() {
 }
 
 runMultiTenantTests().then(() => process.exit(0)).catch((err) => {
-  console.error('❌ TEST GAGAL:', err);
+  console.error('[FAIL] TEST GAGAL:', err);
   process.exit(1);
 });

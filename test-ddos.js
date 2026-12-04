@@ -103,11 +103,11 @@ async function runDdosTests() {
     console.log(' -> OK (Status pertahanan berhasil di-reset ke Normal)');
 
     console.log('\n===============================================================');
-    console.log('🎉 SEMUA 5 PENGUJIAN DDOS & ATTACKER PROFILING LULUS 100%!');
+    console.log('[PASS] SEMUA 5 PENGUJIAN DDOS & ATTACKER PROFILING LULUS 100%!');
     console.log('===============================================================');
     process.exit(0);
   } catch (err) {
-    console.error('\n❌ PENGUJIAN GAGAL:', err.message);
+    console.error('\n[FAIL] PENGUJIAN GAGAL:', err.message);
     process.exit(1);
   }
 }

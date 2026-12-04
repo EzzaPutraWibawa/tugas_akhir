@@ -4,11 +4,14 @@
   "description": "ServerPulse - Real-time Server Monitoring and Observability Platform",
   "main": "server.js",
   "scripts": {
+    "dev": "vite",
+    "build": "vite build",
     "start": "node server.js",
     "test": "node test.js",
     "test:self-healing": "node test-self-healing.js",
     "db:migrate": "node scripts/migrate_sqlite_to_cloud.js",
-    "db:cleanup": "node scripts/cleanup_dummy_data.js"
+    "db:cleanup": "node scripts/cleanup_dummy_data.js",
+    "check:standards": "node scripts/check_code_standards.js"
   },
   "keywords": [
     "monitoring",
@@ -22,9 +25,19 @@
   "license": "MIT",
   "dependencies": {
     "@libsql/client": "^0.18.0",
+    "chart.js": "^4.6.2",
     "cors": "^2.8.5",
     "express": "^4.21.2",
+    "lucide-react": "^1.87.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "serverless-http": "^4.0.0",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.1"
   }
 }

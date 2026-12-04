@@ -9,7 +9,7 @@ process.env.PORT = TEST_PORT;
 
 async function runTests() {
   console.log('================================================================');
-  console.log('🧪 Memulai Pengujian Sistem ServerPulse Cyber-SOC & Forensik DDoS');
+  console.log('[TEST] Memulai Pengujian Sistem ServerPulse Cyber-SOC & Forensik DDoS');
   console.log('================================================================');
 
   // Start the server
@@ -254,12 +254,12 @@ async function runTests() {
     console.log(` -> OK (${logs.length} entri audit log tersimpan)`);
 
     console.log('\n================================================================');
-    console.log('🎉 SELURUH PENGUJIAN OTOMATIS BERHASIL DENGAN SEMPURNA (100% OK)');
+    console.log('[PASS] SELURUH PENGUJIAN OTOMATIS BERHASIL DENGAN SEMPURNA (100% OK)');
     console.log('================================================================');
     process.exit(0);
 
   } catch (err) {
-    console.error('\n❌ PENGUJIAN GAGAL:', err.message);
+    console.error('\n[FAIL] PENGUJIAN GAGAL:', err.message);
     console.error(err.stack);
     process.exit(1);
   }

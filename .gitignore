@@ -19,3 +19,7 @@ ansible_self_healing.log
 .vscode/
 Thumbs.db
 desktop.ini
+
+# Vite build output & temporary test DBs
+dist/
+tmp_*.db*

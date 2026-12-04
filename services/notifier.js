@@ -1,6 +1,5 @@
-const DB = require('../db');
+const DB = require('../repositories');
 
-// Cache to prevent alert spamming (cooldown 5 minutes per server per event)
 const alertCooldowns = new Map();
 const COOLDOWN_MS = 5 * 60 * 1000;
 const DDOS_COOLDOWN_MS = 15 * 1000;
@@ -20,11 +19,7 @@ async function dispatchTelegram(token, chatId, text) {
     const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        parse_mode: 'Markdown'
-      }),
+      body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'Markdown' }),
       signal: AbortSignal.timeout(5000)
     });
     const data = await res.json();
@@ -52,12 +47,11 @@ async function dispatchDiscord(discordUrl, body) {
 }
 
 const Notifier = {
-  async sendAlert({ serverId, serverName, eventType, message, level = 'warning' }) {
+  async sendAlert({ serverId, serverName, eventType, message }) {
     const key = `${serverId}_${eventType}`;
     const now = Date.now();
     const lastSent = alertCooldowns.get(key) || 0;
 
-    // Recovery alerts bypass cooldown
     if (eventType !== 'recovered' && (now - lastSent < COOLDOWN_MS)) {
       return { skipped: true, reason: 'Cooldown active' };
     }
@@ -66,19 +60,19 @@ const Notifier = {
     const { token, chatId, discordUrl } = await resolveChannels();
     const results = { telegram: false, discord: false };
 
-    let icon = '⚠️';
+    let tag = '[ALERT]';
     let title = 'SERVER ALERT';
     if (eventType === 'offline') {
-      icon = '🚨';
+      tag = '[CRITICAL]';
       title = 'SERVER DOWN / OFFLINE';
     } else if (eventType === 'recovered') {
-      icon = '✅';
+      tag = '[OK]';
       title = 'SERVER RECOVERED';
     } else if (eventType === 'high_cpu') {
-      icon = '🔥';
+      tag = '[WARN]';
       title = 'HIGH CPU USAGE';
     } else if (eventType === 'high_ram') {
-      icon = '💾';
+      tag = '[WARN]';
       title = 'HIGH MEMORY USAGE';
     }
 
@@ -86,12 +80,12 @@ const Notifier = {
     const dashboardUrl = process.env.PUBLIC_DASHBOARD_URL || 'http://localhost:3000';
 
     if (token && chatId) {
-      const tgText = `${icon} *${title}*\n\n` +
-        `🖥️ *Server*: \`${serverName}\`\n` +
-        `📌 *Event*: ${eventType.toUpperCase()}\n` +
-        `📝 *Detail*: ${message}\n` +
-        `⏰ *Waktu*: ${timestampStr}\n` +
-        `🌐 *Monitoring*: [ServerPulse Dashboard](${dashboardUrl})`;
+      const tgText = `${tag} *${title}*\n\n` +
+        `*Server*: \`${serverName}\`\n` +
+        `*Event*: ${eventType.toUpperCase()}\n` +
+        `*Detail*: ${message}\n` +
+        `*Waktu*: ${timestampStr}\n` +
+        `*Monitoring*: [ServerPulse Dashboard](${dashboardUrl})`;
       results.telegram = await dispatchTelegram(token, chatId, tgText);
     }
 
@@ -102,20 +96,17 @@ const Notifier = {
 
       results.discord = await dispatchDiscord(discordUrl, {
         username: 'ServerPulse Monitor',
-        avatar_url: 'https://img.icons8.com/fluency/96/server.png',
-        embeds: [
-          {
-            title: `${icon} ${title}: ${serverName}`,
-            description: message,
-            color: embedColor,
-            fields: [
-              { name: 'Server', value: serverName, inline: true },
-              { name: 'Event', value: eventType, inline: true },
-              { name: 'Timestamp', value: timestampStr, inline: false }
-            ],
-            footer: { text: 'ServerPulse Real-Time Observability' }
-          }
-        ]
+        embeds: [{
+          title: `${tag} ${title}: ${serverName}`,
+          description: message,
+          color: embedColor,
+          fields: [
+            { name: 'Server', value: serverName, inline: true },
+            { name: 'Event', value: eventType, inline: true },
+            { name: 'Timestamp', value: timestampStr, inline: false }
+          ],
+          footer: { text: 'ServerPulse Real-Time Observability' }
+        }]
       });
     }
 
@@ -147,7 +138,7 @@ const Notifier = {
     }
 
     const isRecovery = status === 'NORMAL' || level === 0;
-    const icon = isRecovery ? '✅' : '🛡️';
+    const tag = isRecovery ? '[RECOVERED]' : '[MITIGATED]';
     const title = isRecovery
       ? 'SELF-HEALING RECOVERY COMPLETE'
       : `DDOS MITIGATION TRIGGERED (LEVEL ${level})`;
@@ -158,15 +149,15 @@ const Notifier = {
     const results = { telegram: false, discord: false };
 
     if (token && chatId) {
-      const tgText = `${icon} *${title}*\n\n` +
-        `🆔 *Insiden*: \`${incidentId}\`\n` +
-        `🖥️ *Target*: \`${serverName}\`\n` +
-        `⚔️ *Vektor*: ${attackType}\n` +
-        `👥 *Penyerang*: ${attackersCount} IP${topIp ? ` (Utama: \`${topIp}\`)` : ''}\n` +
-        `⏱️ *MTTM*: ${timingStr}\n` +
-        (aiSummary ? `🧠 *Analisis*: ${aiSummary}\n` : '') +
-        `⏰ *Waktu*: ${timestampStr}\n` +
-        `🌐 [Buka Cyber-SOC](${dashboardUrl})`;
+      const tgText = `${tag} *${title}*\n\n` +
+        `*Insiden*: \`${incidentId}\`\n` +
+        `*Target*: \`${serverName}\`\n` +
+        `*Vektor*: ${attackType}\n` +
+        `*Penyerang*: ${attackersCount} IP${topIp ? ` (Utama: \`${topIp}\`)` : ''}\n` +
+        `*MTTM*: ${timingStr}\n` +
+        (aiSummary ? `*Analisis*: ${aiSummary}\n` : '') +
+        `*Waktu*: ${timestampStr}\n` +
+        `[Buka Cyber-SOC](${dashboardUrl})`;
       results.telegram = await dispatchTelegram(token, chatId, tgText);
     }
 
@@ -174,22 +165,20 @@ const Notifier = {
       const embedColor = isRecovery ? 0x10b981 : (level >= 3 ? 0xef4444 : 0xf59e0b);
       results.discord = await dispatchDiscord(discordUrl, {
         username: 'ServerPulse Cyber-SOC',
-        embeds: [
-          {
-            title: `${icon} ${title}`,
-            description: aiSummary || `Status pertahanan pada ${serverName}: ${status}`,
-            color: embedColor,
-            fields: [
-              { name: 'Insiden', value: String(incidentId), inline: true },
-              { name: 'Level', value: `Level ${level}`, inline: true },
-              { name: 'Vektor', value: attackType, inline: true },
-              { name: 'IP Penyerang', value: `${attackersCount} IP${topIp ? ` (${topIp})` : ''}`, inline: true },
-              { name: 'MTTM', value: timingStr, inline: true },
-              { name: 'Waktu', value: timestampStr, inline: true }
-            ],
-            footer: { text: 'ServerPulse Closed-Loop Defense' }
-          }
-        ]
+        embeds: [{
+          title: `${tag} ${title}`,
+          description: aiSummary || `Status pertahanan pada ${serverName}: ${status}`,
+          color: embedColor,
+          fields: [
+            { name: 'Insiden', value: String(incidentId), inline: true },
+            { name: 'Level', value: `Level ${level}`, inline: true },
+            { name: 'Vektor', value: attackType, inline: true },
+            { name: 'IP Penyerang', value: `${attackersCount} IP${topIp ? ` (${topIp})` : ''}`, inline: true },
+            { name: 'MTTM', value: timingStr, inline: true },
+            { name: 'Waktu', value: timestampStr, inline: true }
+          ],
+          footer: { text: 'ServerPulse Closed-Loop Defense' }
+        }]
       });
     }
 
@@ -211,7 +200,7 @@ const Notifier = {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             chat_id: chatId,
-            text: `🔔 *ServerPulse Test Alert*\n\nKoneksi bot Telegram monitoring berhasil dikonfigurasi!\nWaktu: ${new Date().toISOString()}`,
+            text: `*ServerPulse Test Alert*\n\nKoneksi bot Telegram monitoring berhasil dikonfigurasi.\nWaktu: ${new Date().toISOString()}`,
             parse_mode: 'Markdown'
           }),
           signal: AbortSignal.timeout(5000)
@@ -230,7 +219,7 @@ const Notifier = {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            content: "🔔 **ServerPulse Test Alert**: Koneksi Webhook Discord monitoring berhasil dikonfigurasi!"
+            content: '**ServerPulse Test Alert**: Koneksi Webhook Discord monitoring berhasil dikonfigurasi.'
           }),
           signal: AbortSignal.timeout(5000)
         });

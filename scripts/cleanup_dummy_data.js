@@ -22,7 +22,7 @@ async function main() {
   const conn = DB.getConnectionInfo();
 
   console.log('====================================================');
-  console.log(`🧹 ServerPulse Cleanup Dummy & Test Data (${conn.mode})`);
+  console.log(`[CLEANUP] ServerPulse Cleanup Dummy & Test Data (${conn.mode})`);
   console.log(`   Mode  : ${isDryRun ? 'DRY-RUN (tidak mengubah data)' : 'EXECUTE (hapus permanen)'}`);
   console.log(`   Legacy: ${includeLegacy ? `INCLUDE ${LEGACY_HARDCODED_IP} / 192.168.56.*` : 'SKIPPED'}`);
   console.log('====================================================');
@@ -131,12 +131,12 @@ async function main() {
 
   const remInc = await client.execute('SELECT COUNT(*) as c FROM ddos_incidents');
   const remAtt = await client.execute('SELECT COUNT(*) as c FROM attacker_profiles');
-  console.log(`\n✅ Pembersihan selesai!`);
+  console.log(`\n[OK] Pembersihan selesai!`);
   console.log(`   Sisa ddos_incidents   : ${Number(remInc.rows[0]?.c || 0)} baris`);
   console.log(`   Sisa attacker_profiles: ${Number(remAtt.rows[0]?.c || 0)} baris`);
 }
 
 main().catch((err) => {
-  console.error('❌ Cleanup gagal:', err);
+  console.error('[FAIL] Cleanup gagal:', err);
   process.exit(1);
 });

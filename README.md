@@ -1,10 +1,10 @@
-# ServerPulse - Real-time Server Monitoring Platform 🚀
+# ServerPulse - Real-time Server Monitoring Platform 
 
 **ServerPulse** adalah platform pemantauan server dan observabilitas mandiri (*self-hosted*) yang modern, ringan, dan responsif. Dirancang untuk memudahkan sysadmin dan developer memantau kesehatan server, beban resource, ketersediaan (uptime SLA), dan insiden secara terpusat tanpa biaya berlangganan.
 
 ---
 
-## 🌟 Fitur Utama
+## Fitur Utama
 
 1. **Dashboard Fleet Terpusat**:
    - Status visual real-time (*Online*, *Degraded*, *Offline*).
@@ -26,14 +26,14 @@
 
 ---
 
-## 🛠️ Persyaratan Sistem
+## Persyaratan Sistem
 
 - **Node.js**: Versi 20+ atau 24+ (Sudah terpasang di sistem).
 - **Python**: Versi 3.7+ (Untuk menjalankan script agent di server target).
 
 ---
 
-## 🚀 Panduan Memulai Cepat
+## Panduan Memulai Cepat
 
 ### 1. Menjalankan Website Monitoring (Server & Dashboard)
 
@@ -45,7 +45,7 @@ npm start
 ```
 
 Setelah server aktif, buka browser Anda di:
-👉 **[http://localhost:3000](http://localhost:3000)**
+-> **[http://localhost:3000](http://localhost:3000)**
 
 *Catatan: Saat pertama kali dijalankan, ServerPulse otomatis menambahkan Host Lokal Anda ke dashboard dengan data CPU & RAM real-time.*
 
@@ -87,7 +87,7 @@ python agent.py --server http://<IP_MONITORING>:3000 --token <SERVER_TOKEN>
 
 ---
 
-## 📁 Struktur Direktori
+## Struktur Direktori
 
 ```text
 server-monitoring-app/

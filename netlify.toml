@@ -1,10 +1,11 @@
 [build]
-  publish = "public"
+  command = "npm run build"
+  publish = "dist"
 
 [functions]
   directory = "netlify/functions"
   node_bundler = "nft"
-  included_files = ["agent/**", "public/**"]
+  included_files = ["agent/**", "routes/**", "controllers/**", "services/**", "repositories/**", "shared/**", "utils/**", "types/**"]
 
 [[headers]]
   for = "/config.js"

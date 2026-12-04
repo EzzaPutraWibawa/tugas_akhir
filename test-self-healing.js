@@ -17,7 +17,7 @@ process.env.PORT = TEST_PORT;
 
 async function runSelfHealingTest() {
   console.log('===============================================================');
-  console.log('🔄 PENGUJIAN OTOMATIS: SIKLUS CLOSED-LOOP SELF-HEALING (MAPE-K)');
+  console.log('[LOOP] PENGUJIAN OTOMATIS: SIKLUS CLOSED-LOOP SELF-HEALING (MAPE-K)');
   console.log('===============================================================');
 
   // Start internal server
@@ -100,7 +100,7 @@ async function runSelfHealingTest() {
   console.log(` -> Aturan Firewall Sementara: DIBERSIHKAN (FLUSHED)`);
 
   console.log('\n===============================================================');
-  console.log('🎉 SIKLUS CLOSED-LOOP SELF-HEALING LENGKAP TERBUKTI 100% BEKERJA!');
+  console.log('[PASS] SIKLUS CLOSED-LOOP SELF-HEALING LENGKAP TERBUKTI 100% BEKERJA!');
   console.log('   Sistem mendeteksi, memitigasi, dan memulihkan diri secara otonom.');
   console.log('===============================================================\n');
 
@@ -110,6 +110,6 @@ async function runSelfHealingTest() {
 }
 
 runSelfHealingTest().catch(err => {
-  console.error('\n❌ Pengujian Self-Healing Gagal:', err);
+  console.error('\n[FAIL] Pengujian Self-Healing Gagal:', err);
   process.exit(1);
 });

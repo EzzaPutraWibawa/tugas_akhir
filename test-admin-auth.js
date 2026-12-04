@@ -6,7 +6,7 @@ process.env.PORT = TEST_PORT;
 
 async function runAuthTests() {
   console.log('================================================================');
-  console.log('🔐 Memulai Pengujian Otomatis Sistem Autentikasi Admin Cyber-SOC');
+  console.log('[AUTH] Memulai Pengujian Otomatis Sistem Autentikasi Admin Cyber-SOC');
   console.log('================================================================');
 
   // Start the server
@@ -122,12 +122,12 @@ async function runAuthTests() {
     console.log(' -> OK (Token yang sudah di-logout tidak dapat digunakan lagi)');
 
     console.log('\n================================================================');
-    console.log('🎉 SELURUH PENGUJIAN AUTENTIKASI ADMIN BERHASIL 100%!');
+    console.log('[PASS] SELURUH PENGUJIAN AUTENTIKASI ADMIN BERHASIL 100%!');
     console.log('================================================================');
     process.exit(0);
 
   } catch (err) {
-    console.error('\n❌ PENGUJIAN AUTENTIKASI GAGAL:', err.message);
+    console.error('\n[FAIL] PENGUJIAN AUTENTIKASI GAGAL:', err.message);
     console.error(err.stack);
     process.exit(1);
   }

@@ -1,0 +1,147 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { ADMIN_TABS } from './types/monitoring';
+import { useToast } from './shared/hooks/useToast';
+import { useAuth } from './shared/hooks/useAuth';
+import { useWebSocket } from './shared/hooks/useWebSocket';
+import { ToastContainer } from './shared/components/ToastContainer';
+import { LoginPage } from './features/public/LoginPage';
+import { AdminHeader } from './features/admin/components/layout/AdminHeader';
+import { OverviewPage } from './features/admin/overview/OverviewPage';
+import { FleetPage } from './features/admin/fleet/FleetPage';
+import { DdosPage } from './features/admin/ddos/DdosPage';
+import { MitigationPage } from './features/admin/mitigation/MitigationPage';
+import { IncidentsPage } from './features/admin/incidents/IncidentsPage';
+import { SettingsPage } from './features/admin/settings/SettingsPage';
+import { ServerInspectModal } from './features/admin/fleet/ServerInspectModal';
+import { AddServerModal } from './features/admin/fleet/AddServerModal';
+import { useOverviewData } from './features/admin/hooks/useOverviewData';
+import { useFleetData } from './features/admin/hooks/useFleetData';
+import { useDdosData } from './features/admin/hooks/useDdosData';
+import { useAdminOpsData } from './features/admin/hooks/useAdminOpsData';
+
+function resolveTabFromPath() {
+  const path = typeof window !== 'undefined' ? window.location.pathname : '';
+  const found = ADMIN_TABS.find((t) => path.startsWith(t.path));
+  return found ? found.id : 'overview';
+}
+
+export default function App() {
+  const { toasts, showToast, removeToast } = useToast();
+  const auth = useAuth(showToast);
+  const [activeTab, setActiveTab] = useState(resolveTabFromPath);
+
+  const overviewData = useOverviewData(auth.isAuthenticated, showToast);
+  const fleetData = useFleetData(auth.isAuthenticated, showToast, auth.logout);
+  const ddosData = useDdosData(auth.isAuthenticated, showToast, auth.logout);
+  const opsData = useAdminOpsData(auth.isAuthenticated, auth.user, showToast, auth.logout);
+
+  const handleWsMessage = useCallback((msg) => {
+    if (!msg || !msg.type) return;
+    if (msg.type === 'ddos_incident_alert') {
+      showToast('Mitigasi DDoS Aktif', msg.data?.attack_type || 'Serangan ditangani otomatis', 'warning');
+      ddosData.fetchIntel();
+      ddosData.fetchAttackers();
+      fleetData.fetchServers();
+    } else if (msg.type === 'ddos_attack_detected') {
+      showToast('Peringatan Serangan', msg.data?.attack_type || 'Anomali terdeteksi', 'danger');
+      ddosData.fetchIntel();
+      fleetData.fetchServers();
+    } else if (msg.type === 'ddos_status_reset') {
+      showToast('Sistem Pulih Normal', 'Status pertahanan kembali ke Level 0.', 'success');
+      ddosData.fetchIntel();
+      fleetData.fetchServers();
+    } else if (msg.type === 'metrics_update' || msg.type === 'server_status') {
+      fleetData.fetchServers();
+    }
+  }, [ddosData, fleetData, showToast]);
+
+  const { connected, wsLabel } = useWebSocket(auth.isAuthenticated, handleWsMessage);
+
+  useEffect(() => {
+    const onPopState = () => setActiveTab(resolveTabFromPath());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const handleSelectTab = (tabId) => {
+    setActiveTab(tabId);
+    const tabMeta = ADMIN_TABS.find((t) => t.id === tabId);
+    if (tabMeta && window.location.pathname !== tabMeta.path) {
+      window.history.pushState(null, '', tabMeta.path);
+    }
+  };
+
+  if (auth.checking) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F4F6FA] text-sm font-semibold text-slate-500">
+        Memuat ServerPulse Cyber-SOC...
+      </div>
+    );
+  }
+
+  if (!auth.isAuthenticated) {
+    return (
+      <>
+        <LoginPage onLogin={auth.login} error={auth.loginError} loading={auth.loggingIn} />
+        <ToastContainer toasts={toasts} onDismiss={removeToast} />
+      </>
+    );
+  }
+
+  const attackCount = fleetData.servers.filter((s) => s.is_under_attack).length;
+
+  return (
+    <div id="app-dashboard" className="min-h-screen flex flex-col bg-[#F4F6FA]">
+      <AdminHeader
+        user={auth.user}
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        wsConnected={connected}
+        wsLabel={wsLabel}
+        syncing={overviewData.syncing}
+        onSyncNow={overviewData.syncNow}
+        onLogout={auth.logout}
+        attackCount={attackCount}
+      />
+
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 lg:px-8 py-6">
+        {activeTab === 'overview' && (
+          <OverviewPage overviewData={overviewData} fleetData={fleetData} onNavigateTab={handleSelectTab} />
+        )}
+        {activeTab === 'fleet' && <FleetPage fleetData={fleetData} />}
+        {activeTab === 'ddos' && <DdosPage ddosData={ddosData} servers={fleetData.servers} />}
+        {activeTab === 'mitigation' && <MitigationPage servers={fleetData.servers} ddosData={ddosData} />}
+        {activeTab === 'incidents' && (
+          <IncidentsPage
+            incidents={opsData.incidents}
+            evalSummary={opsData.evalSummary}
+            onRefresh={opsData.fetchIncidents}
+          />
+        )}
+        {activeTab === 'settings' && (
+          <SettingsPage user={auth.user} opsData={opsData} onChangePassword={auth.changePassword} />
+        )}
+      </main>
+
+      <ServerInspectModal
+        open={fleetData.inspectOpen}
+        onClose={() => fleetData.setInspectOpen(false)}
+        loading={fleetData.inspectLoading}
+        data={fleetData.inspectData}
+        onRefresh={fleetData.inspectServer}
+        onSavePolicy={fleetData.saveServerPolicy}
+        onMitigateL3={(id) => ddosData.triggerMitigation(3, id)}
+        onRecoveryL0={(id) => ddosData.triggerRecovery(id)}
+      />
+
+      <AddServerModal
+        open={fleetData.addModalOpen}
+        onClose={() => fleetData.setAddModalOpen(false)}
+        provisioning={fleetData.provisioningResult}
+        onCreateServer={fleetData.createServer}
+      />
+
+      <ToastContainer toasts={toasts} onDismiss={removeToast} />
+    </div>
+  );
+}

@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+:root {
+  --tb-navy: #2b335b;
+  --tb-navy-dark: #1f2647;
+  --tb-bg: #f4f6fa;
+  --tb-card: #ffffff;
+  --tb-border: #e5e9f2;
+  --tb-accent: #4f46e5;
+  --tb-accent-soft: #eceffe;
+  --tb-text: #1e293b;
+  --tb-muted: #64748b;
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--tb-bg);
+  color: var(--tb-text);
+  overflow-x: hidden;
+}
+
+code, pre, .font-mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.tb-card {
+  background: var(--tb-card);
+  border: 1px solid var(--tb-border);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.tb-card-elevated {
+  background: var(--tb-card);
+  border: 1px solid var(--tb-border);
+  box-shadow: 0 12px 32px rgba(43, 51, 91, 0.1);
+}
+
+.soc-table thead,
+.soc-table thead tr {
+  background-color: #f8fafc;
+}
+
+.soc-table th {
+  letter-spacing: 0.04em;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  color: #64748b;
+  font-weight: 700;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.soc-table td {
+  border-bottom: 1px solid #f1f5f9;
+  color: #334155;
+}
+
+.soc-table tr:hover td {
+  background-color: #f8fafc;
+}
+
+.terminal-window {
+  background-color: #1e2433;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #6366f1;
+}
+
+@keyframes scaleUpModal {
+  from { opacity: 0; transform: scale(0.97) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.animate-scaleUp {
+  animation: scaleUpModal 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes shakeError {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}
+
+.animate-shake {
+  animation: shakeError 0.4s ease-in-out;
+}
