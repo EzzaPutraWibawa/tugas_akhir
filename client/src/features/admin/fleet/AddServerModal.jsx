@@ -1,19 +1,16 @@
 import React, { useState } from 'react';
 import { Copy, Check, Plus } from 'lucide-react';
 import { ModalShell } from '../../../shared/components/ModalShell';
+import { KIT_TABS, ENVIRONMENT_OPTIONS, buildCompanyOptions } from '../../../utils/fleetOptions';
 
-const KIT_TABS = [
-  { id: 'linux', label: 'Linux CLI' },
-  { id: 'linux_svc', label: 'Linux systemd' },
-  { id: 'win', label: 'Windows PS' },
-  { id: 'cloud', label: 'cloud-init' },
-  { id: 'docker', label: 'docker-compose' }
-];
-
-export function AddServerModal({ open, onClose, provisioning, onCreateServer }) {
+export function AddServerModal({ open, onClose, provisioning, onCreateServer, companySummary = [] }) {
   const [name, setName] = useState('');
   const [companyName, setCompanyName] = useState('Internal Infrastructure');
+  const [isCustomCompany, setIsCustomCompany] = useState(false);
+  const [customCompany, setCustomCompany] = useState('');
   const [environment, setEnvironment] = useState('production');
+  const [isCustomEnvironment, setIsCustomEnvironment] = useState(false);
+  const [customEnvironment, setCustomEnvironment] = useState('');
   const [type, setType] = useState('agent');
   const [target, setTarget] = useState('');
   const [closedLoopMode, setClosedLoopMode] = useState('AUTO');
@@ -21,14 +18,17 @@ export function AddServerModal({ open, onClose, provisioning, onCreateServer }) 
   const [rateLimit, setRateLimit] = useState(20);
   const [kitTab, setKitTab] = useState('linux');
   const [copied, setCopied] = useState(false);
+  const companyOptions = buildCompanyOptions(companySummary);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!name.trim()) return;
+    const resolvedCompany = (isCustomCompany ? customCompany : companyName).trim() || 'Internal Infrastructure';
+    const resolvedEnv = (isCustomEnvironment ? customEnvironment : environment).trim() || 'production';
     await onCreateServer({
       name: name.trim(),
-      company_name: companyName.trim(),
-      environment: environment.trim(),
+      company_name: resolvedCompany,
+      environment: resolvedEnv,
       type,
       target: target.trim(),
       closed_loop_mode: closedLoopMode,
@@ -78,13 +78,25 @@ export function AddServerModal({ open, onClose, provisioning, onCreateServer }) 
                 <option value="probe">Active HTTP / TCP Probe</option>
               </select>
             </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Perusahaan / Tenant</label>
-              <input type="text" value={companyName} onChange={(e) => setCompanyName(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200" />
+            <div className="space-y-1.5 min-w-0">
+              <label className="block font-semibold text-slate-700">Perusahaan / Tenant</label>
+              <select value={isCustomCompany ? '__custom__' : companyName} onChange={(e) => { const v = e.target.value; setIsCustomCompany(v === '__custom__'); if (v !== '__custom__') setCompanyName(v); }} className="w-full max-w-full min-w-0 truncate px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+                {companyOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+                <option value="__custom__">+ Perusahaan / Tenant Baru...</option>
+              </select>
+              {isCustomCompany && (
+                <input type="text" required value={customCompany} onChange={(e) => setCustomCompany(e.target.value)} placeholder="Nama perusahaan baru" className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200" />
+              )}
             </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Environment</label>
-              <input type="text" value={environment} onChange={(e) => setEnvironment(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200" />
+            <div className="space-y-1.5 min-w-0">
+              <label className="block font-semibold text-slate-700">Environment</label>
+              <select value={isCustomEnvironment ? '__custom__' : environment} onChange={(e) => { const v = e.target.value; setIsCustomEnvironment(v === '__custom__'); if (v !== '__custom__') setEnvironment(v); }} className="w-full max-w-full min-w-0 truncate px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+                {ENVIRONMENT_OPTIONS.map((env) => <option key={env.value} value={env.value}>{env.label}</option>)}
+                <option value="__custom__">+ Environment Kustom...</option>
+              </select>
+              {isCustomEnvironment && (
+                <input type="text" required value={customEnvironment} onChange={(e) => setCustomEnvironment(e.target.value)} placeholder="mis. sandbox / qa" className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200" />
+              )}
             </div>
             {type === 'probe' && (
               <div className="sm:col-span-2">

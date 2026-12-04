@@ -151,6 +151,7 @@ export default function App() {
         onClose={() => fleetData.setAddModalOpen(false)}
         provisioning={fleetData.provisioningResult}
         onCreateServer={fleetData.createServer}
+        companySummary={fleetData.companySummary}
       />
 
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
