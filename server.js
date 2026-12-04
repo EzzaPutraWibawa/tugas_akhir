@@ -1915,7 +1915,6 @@ app.get('/attack-fleet.sh', asyncHandler(async (req, res) => {
     if (s.type === 'probe') continue; // Strictly skip third-party probes like 1.1.1.1 / google.com
     if (s.id === 'local-host') {
       curlTargets.push(`${hubUrl}/api/target`);
-      if (preferredIp) curlTargets.push(`http://${preferredIp}:80/`);
     } else if (s.type === 'agent') {
       let port = 8080;
       try {

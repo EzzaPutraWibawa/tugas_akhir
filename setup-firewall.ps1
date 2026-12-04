@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Membuka port Windows Defender Firewall (80, 3000, 8080) dan mengatur profil Wi-Fi ke Private
+    Membuka port Windows Defender Firewall (80, 3000, 8080, 8081, 8082) dan mengatur profil Wi-Fi ke Private
     agar Termux di HP Android dapat mengakses ServerPulse Hub & Remote Agent.
 .NOTES
     Jalankan PowerShell sebagai Administrator (Klik kanan -> Run as Administrator).
@@ -31,7 +31,7 @@ foreach ($p in $wifiProfiles) {
 
 # 2. Tambah / perbarui aturan Inbound Windows Firewall untuk port ServerPulse (80, 3000, 8080)
 $ruleName = "ServerPulse-Termux-Testing"
-Write-Host "[2/2] Mengonfigurasi aturan firewall inbound '$ruleName' (TCP 80, 3000, 8080)..." -ForegroundColor White
+Write-Host "[2/2] Mengonfigurasi aturan firewall inbound '$ruleName' (TCP 80, 3000, 8080, 8081, 8082)..." -ForegroundColor White
 
 $existing = Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue
 if ($existing) {
@@ -43,13 +43,13 @@ New-NetFirewallRule `
     -Direction Inbound `
     -Action Allow `
     -Protocol TCP `
-    -LocalPort 80,3000,8080 `
+    -LocalPort 80,3000,8080,8081,8082 `
     -Profile Private,Public `
     -Enabled True | Out-Null
 
 $curLanIp = (Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'Wi-Fi*' -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '169.254*' } | Select-Object -First 1 -ExpandProperty IPAddress)
 if (-not $curLanIp) { $curLanIp = "192.168.18.13" }
 Write-Host ""
-Write-Host "BERHASIL! Port TCP 80, 3000, dan 8080 kini terbuka untuk Termux HP Anda." -ForegroundColor Green
+Write-Host "BERHASIL! Port TCP 80, 3000, 8080, 8081, dan 8082 kini terbuka untuk Termux HP Anda." -ForegroundColor Green
 Write-Host "Uji di Termux Android:" -ForegroundColor Cyan
 Write-Host "  curl -sSL `"http://${curLanIp}:3000/attack-fleet.sh`" | bash" -ForegroundColor Yellow

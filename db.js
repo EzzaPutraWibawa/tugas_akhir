@@ -1356,9 +1356,12 @@ const DB = {
         [ip, blockedUntil, incidentId, count, now]
       );
 
+      const hasLocalHost = await this.getServerById('local-host');
+      const guardServerId = hasLocalHost ? 'local-host' : 'node-nginx-wsl';
+
       await this.saveDdosIncident({
         incident_id: incidentId,
-        server_id: 'node-nginx-wsl',
+        server_id: guardServerId,
         server_ip: 'tugas-akhir-113.netlify.app',
         attack_type: 'Layer 7 HTTP Request Flood (Cloud Edge Guard)',
         mitigation_level: 3,
@@ -1370,7 +1373,7 @@ const DB = {
         attackers: [
           {
             ip,
-            server_id: 'node-nginx-wsl',
+            server_id: guardServerId,
             country,
             country_code: countryCode,
             isp,

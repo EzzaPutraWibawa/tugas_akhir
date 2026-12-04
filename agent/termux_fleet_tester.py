@@ -129,15 +129,17 @@ def discover_hub_targets(hub_url: str, hub_host: str) -> tuple[list[dict], list[
                     "company": comp,
                     "url": candidate
                 })
-            # Also include Nginx / LAN Bridge port 80 if hub host is LAN/Tailscale IP
+            # Include Nginx / LAN Bridge port 80 only if it actually serves HTTP 200 (WSL Nginx alive)
             if host_only and is_private_or_mesh_ip(host_only):
                 bridge_url = f"http://{host_only}:80/"
-                targets.append({
-                    "id": "node-nginx-bridge",
-                    "name": f"{sname} [Nginx / Bridge :80]",
-                    "company": comp,
-                    "url": bridge_url
-                })
+                probe_code, _ = send_single_request(bridge_url, timeout=1.0)
+                if probe_code in (200, 301, 302, 429):
+                    targets.append({
+                        "id": "node-nginx-bridge",
+                        "name": f"{sname} [Nginx / Bridge :80]",
+                        "company": comp,
+                        "url": bridge_url
+                    })
             continue
 
         # Remote agent node: use its reported LAN/public IP or explicit target_port (:8080 default)
