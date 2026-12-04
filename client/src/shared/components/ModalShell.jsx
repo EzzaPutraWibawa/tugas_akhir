@@ -32,23 +32,27 @@ export function ModalShell({
       role="dialog"
       aria-modal="true"
       aria-label={title || 'Dialog Detail'}
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
     >
       <div
-        className={`w-full ${maxWidth} bg-white border border-[#E5E9F2] rounded-2xl shadow-2xl overflow-hidden animate-scaleUp my-6`}
+        className={`w-full ${maxWidth} bg-white border border-[#E5E9F2] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden animate-scaleUp sm:my-6`}
       >
-        <div className="px-6 py-4 bg-[#2B335B] text-white flex items-center justify-between gap-4">
+        <div className="sm:hidden flex justify-center pt-2 pb-1 bg-[#2B335B]">
+          <span className="w-10 h-1 rounded-full bg-white/30" />
+        </div>
+
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-[#2B335B] text-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
               <Shield className="w-4 h-4 text-indigo-200" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-base font-bold text-white truncate">{title}</h3>
+              <h3 className="text-sm sm:text-base font-bold text-white truncate">{title}</h3>
               {subtitle && (
-                <p className="text-xs text-indigo-200 mt-0.5 truncate">{subtitle}</p>
+                <p className="text-[11px] sm:text-xs text-indigo-200 mt-0.5 truncate">{subtitle}</p>
               )}
             </div>
           </div>
@@ -66,12 +70,12 @@ export function ModalShell({
           </div>
         </div>
 
-        <div className="p-6 max-h-[80vh] overflow-y-auto space-y-5">
+        <div className="p-4 sm:p-6 max-h-[82dvh] sm:max-h-[80vh] overflow-y-auto space-y-5">
           {children}
         </div>
 
         {footer && (
-          <div className="px-6 py-3 bg-slate-50 border-t border-[#E5E9F2] flex items-center justify-end gap-2">
+          <div className="px-4 sm:px-6 py-3 bg-slate-50 border-t border-[#E5E9F2] flex items-center justify-end gap-2">
             {footer}
           </div>
         )}

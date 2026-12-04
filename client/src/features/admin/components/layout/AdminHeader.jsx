@@ -12,7 +12,8 @@ import {
   Settings,
   Wifi,
   WifiOff,
-  UserCircle2
+  UserCircle2,
+  Download
 } from 'lucide-react';
 import { ADMIN_TABS } from '../../../../types/monitoring';
 
@@ -34,7 +35,8 @@ export function AdminHeader({
   syncing,
   onSyncNow,
   onLogout,
-  attackCount = 0
+  attackCount = 0,
+  pwa
 }) {
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -46,8 +48,8 @@ export function AdminHeader({
 
   return (
     <header className="sticky top-0 z-30 shadow-sm">
-      <div className="bg-[#2B335B] text-white px-4 lg:px-8 h-14 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="bg-[#2B335B] text-white px-3 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-5 h-5 text-indigo-200" />
           </div>
@@ -59,11 +61,23 @@ export function AdminHeader({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          {pwa?.canPromptNative && !pwa?.isStandalone && (
+            <button
+              type="button"
+              onClick={pwa.promptInstall}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-xs font-semibold text-white transition"
+              title="Install ke Home Screen"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Install App</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onSyncNow}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition"
             title="Sinkronkan metrik sekarang"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
@@ -71,7 +85,7 @@ export function AdminHeader({
           </button>
 
           <div
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border ${
+            className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full text-[11px] font-medium border ${
               wsConnected
                 ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-200'
                 : 'bg-amber-500/15 border-amber-400/30 text-amber-200'
@@ -90,7 +104,7 @@ export function AdminHeader({
             <Maximize2 className="w-4 h-4" />
           </button>
 
-          <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-white/15">
+          <div className="hidden md:flex items-center gap-2 pl-2 border-l border-white/15">
             <UserCircle2 className="w-7 h-7 text-indigo-200" />
             <div className="leading-tight text-left">
               <div className="text-xs font-semibold text-white">{user?.full_name || user?.username || 'Admin'}</div>
@@ -112,7 +126,7 @@ export function AdminHeader({
         </div>
       </div>
 
-      <nav className="bg-white border-b border-[#E5E9F2] px-4 lg:px-8 py-2 overflow-x-auto">
+      <nav className="hidden md:block bg-white border-b border-[#E5E9F2] px-3 sm:px-6 lg:px-8 py-2 overflow-x-auto">
         <div className="flex items-center gap-1.5 min-w-max">
           {ADMIN_TABS.map((tab) => {
             const IconComp = TAB_ICONS[tab.id] || Home;

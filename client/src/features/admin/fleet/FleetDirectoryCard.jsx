@@ -1,5 +1,6 @@
 import React from 'react';
 import { Search, Activity, Terminal, Trash2 } from 'lucide-react';
+import { FleetMobileCardList } from './FleetMobileCardList';
 
 const STATUS_TABS = [
   { id: 'all', label: 'Semua' },
@@ -51,7 +52,14 @@ export function FleetDirectoryCard({
         </div>
       </div>
 
-      <div className="overflow-x-auto">
+      <FleetMobileCardList
+        servers={servers}
+        onInspect={onInspect}
+        onSetup={onSetup}
+        onDelete={onDelete}
+      />
+
+      <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-left border-collapse soc-table">
           <thead>
             <tr>

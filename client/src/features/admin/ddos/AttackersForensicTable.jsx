@@ -1,6 +1,7 @@
 import React from 'react';
 import { Download, Search } from 'lucide-react';
 import { classifyOsBadge, getCountryCodeLabel } from '../../../utils/formatters';
+import { AttackersMobileList } from './AttackersMobileList';
 
 const OS_FILTER_BUTTONS = [
   { id: 'all', label: 'Semua OS' },
@@ -82,7 +83,9 @@ export function AttackersForensicTable({
         </div>
       </div>
 
-      <div className="overflow-x-auto">
+      <AttackersMobileList attackers={attackers} />
+
+      <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-left border-collapse soc-table">
           <thead>
             <tr>

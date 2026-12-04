@@ -12,11 +12,18 @@
   --tb-muted: #64748b;
 }
 
+html, body {
+  min-height: 100dvh;
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   background-color: var(--tb-bg);
   color: var(--tb-text);
   overflow-x: hidden;
+  touch-action: manipulation;
 }
 
 code, pre, .font-mono {
@@ -65,6 +72,10 @@ code, pre, .font-mono {
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.75rem;
   line-height: 1.6;
+}
+
+.safe-bottom-nav {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
 ::-webkit-scrollbar {

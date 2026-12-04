@@ -3,9 +3,11 @@ import { ADMIN_TABS } from './types/monitoring';
 import { useToast } from './shared/hooks/useToast';
 import { useAuth } from './shared/hooks/useAuth';
 import { useWebSocket } from './shared/hooks/useWebSocket';
+import { usePwaInstall } from './shared/hooks/usePwaInstall';
 import { ToastContainer } from './shared/components/ToastContainer';
 import { LoginPage } from './features/public/LoginPage';
 import { AdminHeader } from './features/admin/components/layout/AdminHeader';
+import { MobileBottomNav } from './features/admin/components/layout/MobileBottomNav';
 import { OverviewPage } from './features/admin/overview/OverviewPage';
 import { FleetPage } from './features/admin/fleet/FleetPage';
 import { DdosPage } from './features/admin/ddos/DdosPage';
@@ -28,6 +30,7 @@ function resolveTabFromPath() {
 export default function App() {
   const { toasts, showToast, removeToast } = useToast();
   const auth = useAuth(showToast);
+  const pwa = usePwaInstall(showToast);
   const [activeTab, setActiveTab] = useState(resolveTabFromPath);
 
   const overviewData = useOverviewData(auth.isAuthenticated, showToast);
@@ -69,6 +72,7 @@ export default function App() {
     if (tabMeta && window.location.pathname !== tabMeta.path) {
       window.history.pushState(null, '', tabMeta.path);
     }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   if (auth.checking) {
@@ -102,9 +106,10 @@ export default function App() {
         onSyncNow={overviewData.syncNow}
         onLogout={auth.logout}
         attackCount={attackCount}
+        pwa={pwa}
       />
 
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 lg:px-8 py-6">
+      <main className="flex-1 w-full px-3 sm:px-6 lg:px-8 pt-4 pb-24 md:py-6">
         {activeTab === 'overview' && (
           <OverviewPage overviewData={overviewData} fleetData={fleetData} onNavigateTab={handleSelectTab} />
         )}
@@ -119,9 +124,16 @@ export default function App() {
           />
         )}
         {activeTab === 'settings' && (
-          <SettingsPage user={auth.user} opsData={opsData} onChangePassword={auth.changePassword} />
+          <SettingsPage user={auth.user} opsData={opsData} onChangePassword={auth.changePassword} pwa={pwa} />
         )}
       </main>
+
+      <MobileBottomNav
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        attackCount={attackCount}
+        pwa={pwa}
+      />
 
       <ServerInspectModal
         open={fleetData.inspectOpen}

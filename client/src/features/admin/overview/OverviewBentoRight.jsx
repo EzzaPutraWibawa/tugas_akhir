@@ -46,7 +46,7 @@ export function OverviewBentoRight({ servers }) {
     const maxScore = Math.max(100, ...ranked.map((r) => r.score));
     return ranked.map((r, idx) => ({
       ...r,
-      widthPct: Math.max(18, Math.round((r.score / maxScore) * 100)),
+      widthPct: Math.max(4, Math.round((r.score / maxScore) * 100)),
       barColor: INDIGO_PIE_PALETTE[Math.min(idx, INDIGO_PIE_PALETTE.length - 1)]
     }));
   }, [servers]);
@@ -57,11 +57,11 @@ export function OverviewBentoRight({ servers }) {
         <h3 className="text-sm font-bold text-slate-900">Fleet Health Distribution</h3>
         <p className="text-xs text-slate-500 mt-0.5">Status node operasional secara real-time</p>
 
-        <div className="mt-4 flex items-center gap-4">
+        <div className="mt-4 flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center gap-4">
           <div className="w-36 h-36 shrink-0">
             <ChartCanvas type="pie" data={pieData} options={pieOptions} />
           </div>
-          <div className="flex-1 space-y-2 min-w-0">
+          <div className="w-full flex-1 space-y-2 min-w-0">
             {pieEntries.map((entry) => (
               <div key={entry.label} className="flex items-center justify-between text-xs gap-2">
                 <div className="flex items-center gap-2 min-w-0">
@@ -79,23 +79,24 @@ export function OverviewBentoRight({ servers }) {
         <h3 className="text-sm font-bold text-slate-900">Resource Utilization by Node</h3>
         <p className="text-xs text-slate-500 mt-0.5">Peringkat beban CPU & RAM aktif di armada</p>
 
-        <div className="mt-4 space-y-2.5">
+        <div className="mt-4 space-y-3">
           {topDeviceBars.length === 0 ? (
             <div className="text-xs text-slate-400 py-4 text-center">Belum ada node terdaftar</div>
           ) : (
             topDeviceBars.map((item) => (
-              <div key={item.id} className="flex items-center gap-3 text-xs">
-                <div className="flex-1 bg-slate-100 rounded-md h-6 overflow-hidden">
-                  <div
-                    className="h-full rounded-md px-2.5 flex items-center text-[11px] font-semibold text-white truncate transition-all"
-                    style={{ width: `${item.widthPct}%`, backgroundColor: item.barColor }}
-                  >
-                    {item.name}
-                  </div>
+              <div key={item.id} className="space-y-1 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-700 truncate">{item.name}</span>
+                  <span className="font-mono font-bold text-slate-800 shrink-0">
+                    CPU {item.cpu}% | RAM {item.ram}%
+                  </span>
                 </div>
-                <span className="w-12 text-right font-mono font-bold text-slate-700">
-                  {item.cpu}%
-                </span>
+                <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{ width: `${item.widthPct}%`, backgroundColor: item.barColor }}
+                  />
+                </div>
               </div>
             ))
           )}
