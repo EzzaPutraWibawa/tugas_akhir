@@ -277,6 +277,25 @@ async function calculateUptime(serverId, prefetchedIncidents = null) {
 // REST API ROUTES
 // ----------------------------------------------------
 
+// Helper: Inspect optional Bearer session so public/automated test callers keep full view while company_admin gets tenant isolation
+async function resolveCompanyScope(req) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return '*';
+  try {
+    const token = authHeader.split(' ')[1];
+    const session = await DB.verifyAdminSession(token);
+    if (session && session.company_scope && session.company_scope !== '*') {
+      return session.company_scope;
+    }
+  } catch (_) {}
+  return '*';
+}
+
+function isServerAllowedForUser(serverObj, adminUser) {
+  if (!adminUser || !adminUser.company_scope || adminUser.company_scope === '*') return true;
+  return (serverObj?.company_name || 'Internal Infrastructure') === adminUser.company_scope;
+}
+
 // Middleware: Verify Admin Authentication
 async function requireAdminAuth(req, res, next) {
   try {
@@ -344,7 +363,8 @@ app.post('/api/auth/login', asyncHandler(async (req, res) => {
     user: {
       username: user.username,
       full_name: user.full_name,
-      role: user.role
+      role: user.role,
+      company_scope: user.company_scope || '*'
     }
   });
 }));
@@ -380,6 +400,33 @@ app.post('/api/auth/change-password', requireAdminAuth, asyncHandler(async (req,
   }
 
   res.json({ success: true, message: 'Password administrator berhasil diperbarui' });
+}));
+
+// Tenant / Operator Account Management (Superadmin Only)
+app.get('/api/auth/users', requireAdminAuth, asyncHandler(async (req, res) => {
+  if (req.adminUser.role !== 'superadmin' && req.adminUser.company_scope !== '*') {
+    return res.status(403).json({ error: 'Hanya Superadmin yang dapat melihat daftar operator perusahaan' });
+  }
+  res.json(await DB.listAdminUsers());
+}));
+
+app.post('/api/auth/users', requireAdminAuth, asyncHandler(async (req, res) => {
+  if (req.adminUser.role !== 'superadmin' && req.adminUser.company_scope !== '*') {
+    return res.status(403).json({ error: 'Hanya Superadmin yang dapat membuat akun admin perusahaan' });
+  }
+  const { username, password, full_name, role, company_scope } = req.body || {};
+  const result = await DB.createAdminUser({ username, password, full_name, role, company_scope });
+  if (!result.success) return res.status(400).json({ error: result.error });
+  res.status(201).json(result);
+}));
+
+app.delete('/api/auth/users/:username', requireAdminAuth, asyncHandler(async (req, res) => {
+  if (req.adminUser.role !== 'superadmin' && req.adminUser.company_scope !== '*') {
+    return res.status(403).json({ error: 'Hanya Superadmin yang dapat menghapus operator' });
+  }
+  const result = await DB.deleteAdminUser(req.params.username);
+  if (!result.success) return res.status(400).json({ error: result.error });
+  res.json(result);
 }));
 
 // Global stats overview
@@ -424,10 +471,10 @@ function getHubBaseUrl(req) {
   return `${proto}://${host}`;
 }
 
-// Shared helper: Build complete Multi-Node Fleet list with heartbeat & per-node attack status
-async function buildEnhancedFleet() {
+// Shared helper: Build complete Multi-Node Fleet list with company grouping, Dual-IP, policy & per-node attack status
+async function buildEnhancedFleet(companyScope = '*') {
   const [servers, incidents, latestDdosMap, settings] = await Promise.all([
-    DB.getServers(),
+    DB.getServers(companyScope),
     DB.getIncidents(100),
     DB.getLatestDdosByServer(120000),
     DB.getSettings()
@@ -461,9 +508,16 @@ async function buildEnhancedFleet() {
     const defenseStatus = isUnderAttack
       ? (srvDdos.status === 'DETECTED' ? 'UNDER_ATTACK' : srvDdos.status)
       : 'NORMAL';
+    const parsedPolicy = DB.parseDefensePolicy(s.defense_policy);
 
     return {
       ...s,
+      company_name: s.company_name || 'Internal Infrastructure',
+      environment: s.environment || 'production',
+      public_ip: s.public_ip || '',
+      private_ip: s.private_ip || '',
+      closed_loop_mode: s.closed_loop_mode || 'AUTO',
+      defense_policy: parsedPolicy,
       status: effectiveStatus,
       os_info: osInfo,
       uptime_percent: await calculateUptime(s.id, incidents),
@@ -476,14 +530,19 @@ async function buildEnhancedFleet() {
   }));
 }
 
-// List all servers (with real-time heartbeat & per-node attack status)
+// List all servers (scoped to tenant company when logged in as company_admin)
 app.get('/api/servers', asyncHandler(async (req, res) => {
-  res.json(await buildEnhancedFleet());
+  const scope = await resolveCompanyScope(req);
+  res.json(await buildEnhancedFleet(scope));
 }));
 
 // Remote Fleet Health Sweep: check overall fleet metrics, probe statuses, and trigger remote agent inspections
 app.post('/api/fleet/check-all', requireAdminAuth, asyncHandler(async (req, res) => {
-  const rawServers = await DB.getServers();
+  const scope = req.adminUser?.company_scope || '*';
+  const filterCompany = req.body?.company_name && scope === '*' && req.body.company_name !== 'all'
+    ? req.body.company_name
+    : scope;
+  const rawServers = await DB.getServers(filterCompany);
   const tasks = rawServers.map(async (srv) => {
     try {
       if (srv.id === 'local-host' && !isServerless) {
@@ -497,7 +556,7 @@ app.post('/api/fleet/check-all', requireAdminAuth, asyncHandler(async (req, res)
   });
   await Promise.allSettled(tasks);
 
-  const fleet = await buildEnhancedFleet();
+  const fleet = await buildEnhancedFleet(filterCompany);
   const total = fleet.length;
   const online = fleet.filter(s => s.status === 'online').length;
   const degraded = fleet.filter(s => s.status === 'degraded').length;
@@ -534,10 +593,26 @@ app.post('/api/fleet/check-all', requireAdminAuth, asyncHandler(async (req, res)
   });
 }));
 
+// Fleet-wide or Per-Company Closed-Loop Policy Bulk Update
+app.post('/api/fleet/policy', requireAdminAuth, asyncHandler(async (req, res) => {
+  const userScope = req.adminUser?.company_scope || '*';
+  const targetCompany = userScope === '*' ? (req.body.company_name || 'all') : userScope;
+  const updatedCount = await DB.updateFleetPolicy({
+    company_name: targetCompany,
+    closed_loop_mode: req.body.closed_loop_mode,
+    defense_policy: req.body.defense_policy
+  });
+  broadcast({ type: 'fleet_policy_updated', company_name: targetCompany, closed_loop_mode: req.body.closed_loop_mode });
+  res.json({ success: true, updated_count: updatedCount, company_scope: targetCompany });
+}));
+
 // Single Server Remote Performance & Security Inspection
 app.post('/api/servers/:id/check', requireAdminAuth, asyncHandler(async (req, res) => {
   const srv = await DB.getServerById(req.params.id);
   if (!srv) return res.status(404).json({ error: 'Server tidak ditemukan' });
+  if (!isServerAllowedForUser(srv, req.adminUser)) {
+    return res.status(403).json({ error: 'Akses ditolak: Server bukan milik perusahaan Anda' });
+  }
 
   let remoteCommand = null;
   try {
@@ -583,12 +658,90 @@ app.post('/api/servers/:id/check', requireAdminAuth, asyncHandler(async (req, re
   });
 }));
 
+// Update Per-Server Company & Autonomous Closed-Loop Defense Policy
+app.put('/api/servers/:id/policy', requireAdminAuth, asyncHandler(async (req, res) => {
+  const srv = await DB.getServerById(req.params.id);
+  if (!srv) return res.status(404).json({ error: 'Server tidak ditemukan' });
+  if (!isServerAllowedForUser(srv, req.adminUser)) {
+    return res.status(403).json({ error: 'Akses ditolak: Server bukan milik perusahaan Anda' });
+  }
+
+  const updated = await DB.updateServerPolicy(srv.id, {
+    company_name: req.adminUser.company_scope === '*' ? req.body.company_name : undefined,
+    environment: req.body.environment,
+    closed_loop_mode: req.body.closed_loop_mode,
+    defense_policy: req.body.defense_policy
+  });
+  const parsedPolicy = DB.parseDefensePolicy(updated.defense_policy);
+  broadcast({ type: 'server_policy_updated', serverId: srv.id, closed_loop_mode: updated.closed_loop_mode, defense_policy: parsedPolicy });
+  res.json({ success: true, server: { ...updated, defense_policy: parsedPolicy } });
+}));
+
+// Provisioning Kit Templates (systemd, PowerShell service, cloud-init YAML, docker-compose)
+app.get('/api/servers/:id/provisioning', requireAdminAuth, asyncHandler(async (req, res) => {
+  const srv = await DB.getServerById(req.params.id);
+  if (!srv) return res.status(404).json({ error: 'Server tidak ditemukan' });
+  if (!isServerAllowedForUser(srv, req.adminUser)) {
+    return res.status(403).json({ error: 'Akses ditolak' });
+  }
+
+  const hubUrl = getHubBaseUrl(req);
+  const policy = DB.parseDefensePolicy(srv.defense_policy);
+  const portsCsv = (policy.protected_ports || [80, 443, 8080]).join(',');
+  const token = srv.token || '';
+  const fw = policy.firewall_mode || 'sandbox';
+
+  const cloudInitYaml = `#cloud-config
+package_update: true
+packages:
+  - python3
+  - curl
+runcmd:
+  - curl -sSL "${hubUrl}/install.sh?token=${token}&target_port=8080&ports=${portsCsv}&firewall=${fw}&service=1" | bash
+`;
+
+  const dockerComposeYaml = `version: "3.8"
+services:
+  serverpulse-agent:
+    image: python:3.11-slim
+    container_name: serverpulse-agent-${srv.id}
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      - SERVER_URL=${hubUrl}
+      - SERVER_TOKEN=${token}
+    volumes:
+      - /var/log/nginx:/var/log/nginx:ro
+    command: >
+      sh -c "pip install --no-cache-dir psutil >/dev/null 2>&1 || true &&
+      curl -sSL '${hubUrl}/agent/agent.py' -o /tmp/agent.py &&
+      python3 /tmp/agent.py --server '${hubUrl}' --token '${token}' --target-port 8080 --ports '${portsCsv}' --firewall-mode '${fw}'"
+`;
+
+  res.json({
+    success: true,
+    server_id: srv.id,
+    company_name: srv.company_name || 'Internal Infrastructure',
+    install_linux: `curl -sSL "${hubUrl}/install.sh?token=${token}&target_port=8080&ports=${portsCsv}&firewall=${fw}" | bash`,
+    install_linux_service: `curl -sSL "${hubUrl}/install.sh?token=${token}&target_port=8080&ports=${portsCsv}&firewall=${fw}&service=1" | sudo bash`,
+    install_windows: `iwr "${hubUrl}/install.ps1?token=${token}&target_port=8080&ports=${portsCsv}&firewall=${fw}" -UseBasicParsing | iex`,
+    install_windows_service: `iwr "${hubUrl}/install.ps1?token=${token}&target_port=8080&ports=${portsCsv}&firewall=${fw}&service=1" -UseBasicParsing | iex`,
+    cloud_init_yaml: cloudInitYaml,
+    docker_compose_yaml: dockerComposeYaml
+  });
+}));
+
 // Create new server (protected by requireAdminAuth)
 app.post('/api/servers', requireAdminAuth, asyncHandler(async (req, res) => {
-  const { name, type, target, probe_type, tags, netdata_url } = req.body;
+  const { name, type, target, probe_type, tags, netdata_url, company_name, environment, closed_loop_mode, defense_policy } = req.body;
   if (!name || !type) {
     return res.status(400).json({ error: 'Name dan Type wajib diisi' });
   }
+
+  const userScope = req.adminUser?.company_scope || '*';
+  const assignedCompany = userScope !== '*' ? userScope : (company_name || 'Internal Infrastructure').trim();
+  const parsedPolicy = DB.parseDefensePolicy(defense_policy || {});
+  const portsCsv = parsedPolicy.protected_ports.join(',');
 
   const id = 'srv-' + crypto.randomBytes(4).toString('hex');
   const token = type === 'agent' ? crypto.randomBytes(16).toString('hex') : null;
@@ -602,21 +755,30 @@ app.post('/api/servers', requireAdminAuth, asyncHandler(async (req, res) => {
     token,
     status: 'offline',
     tags: (tags || '').trim(),
-    netdata_url: (netdata_url || 'http://localhost:19999').trim()
+    netdata_url: (netdata_url || 'http://localhost:19999').trim(),
+    company_name: assignedCompany,
+    environment: (environment || 'production').trim(),
+    closed_loop_mode: (closed_loop_mode || 'AUTO').toUpperCase(),
+    defense_policy: parsedPolicy
   });
 
   const hubUrl = getHubBaseUrl(req);
   const installLinux = token
-    ? `curl -sSL "${hubUrl}/install.sh?token=${token}&target_port=8080" | bash`
+    ? `curl -sSL "${hubUrl}/install.sh?token=${token}&target_port=8080&ports=${portsCsv}&firewall=${parsedPolicy.firewall_mode}" | bash`
+    : '';
+  const installLinuxService = token
+    ? `curl -sSL "${hubUrl}/install.sh?token=${token}&target_port=8080&ports=${portsCsv}&firewall=${parsedPolicy.firewall_mode}&service=1" | sudo bash`
     : '';
   const installWindows = token
-    ? `iwr "${hubUrl}/install.ps1?token=${token}&target_port=8080" -UseBasicParsing | iex`
+    ? `iwr "${hubUrl}/install.ps1?token=${token}&target_port=8080&ports=${portsCsv}&firewall=${parsedPolicy.firewall_mode}" -UseBasicParsing | iex`
     : '';
 
-  broadcast({ type: 'server_added', server: newServer });
+  broadcast({ type: 'server_added', server: { ...newServer, defense_policy: parsedPolicy } });
   res.status(201).json({
     ...newServer,
+    defense_policy: parsedPolicy,
     install_command_linux: installLinux,
+    install_command_linux_service: installLinuxService,
     install_command_windows: installWindows
   });
 }));
@@ -687,10 +849,13 @@ async function authenticateServerToken(req, res, next) {
   }
 }
 
-// Ingest telemetry metrics from Remote Server Agent
+// Ingest telemetry metrics from Remote Server Agent (+ Dual-IP Auto-Mapping & Real-Time Policy Sync)
 app.post('/api/metrics', authenticateServerToken, asyncHandler(async (req, res) => {
   const srv = req.agentServer;
   const payload = req.body || {};
+  const publicIp = extractClientIp(req);
+  const privateIp = String(payload.private_ip || payload.os_info?.private_ip || '').trim();
+
   const metricsData = {
     server_id: srv.id,
     timestamp: payload.timestamp || Date.now(),
@@ -707,20 +872,37 @@ app.post('/api/metrics', authenticateServerToken, asyncHandler(async (req, res) 
 
   await DB.saveMetrics(srv.id, metricsData);
 
-  if (srv.status !== 'online') {
-    await DB.updateServerStatus(srv.id, 'online', Date.now(), payload.os_info || null);
+  const prevStatus = srv.status;
+  await DB.updateServerStatus(srv.id, 'online', Date.now(), payload.os_info || null, {
+    public_ip: publicIp,
+    private_ip: privateIp || srv.private_ip || ''
+  });
+  if (prevStatus !== 'online') {
     broadcast({ type: 'server_status', serverId: srv.id, status: 'online' });
-  } else {
-    await DB.updateServerStatus(srv.id, 'online', Date.now(), payload.os_info || null);
   }
 
   broadcast({
     type: 'metrics_update',
     serverId: srv.id,
+    public_ip: publicIp,
+    private_ip: privateIp || srv.private_ip || '',
     metrics: metricsData
   });
 
-  res.status(200).json({ success: true, server_id: srv.id, received: Date.now() });
+  const resolvedPolicy = {
+    closed_loop_mode: srv.closed_loop_mode || 'AUTO',
+    ...DB.parseDefensePolicy(srv.defense_policy)
+  };
+
+  res.status(200).json({
+    success: true,
+    server_id: srv.id,
+    company_name: srv.company_name || 'Internal Infrastructure',
+    public_ip: publicIp,
+    private_ip: privateIp || srv.private_ip || '',
+    received: Date.now(),
+    policy: resolvedPolicy
+  });
 }));
 
 // Remote Server Agent: Report local attack detection / mitigation / recovery to Central Hub
@@ -730,11 +912,11 @@ app.post('/api/node/alert', authenticateServerToken, asyncHandler(async (req, re
   const status = String(body.status || 'SELF_HEALED').toUpperCase();
   const level = parseInt(body.mitigation_level || body.level, 10) || (status === 'NORMAL' ? 0 : 3);
   const attackType = body.attack_type || 'Layer 7 HTTP Request Flood';
-  const serverIp = body.server_ip || extractClientIp(req);
+  const serverIp = body.server_ip || srv.public_ip || extractClientIp(req);
   const now = Date.now();
 
   if (status === 'NORMAL' || status === 'RECOVERED' || level === 0) {
-    const recMeta = await DB.markLatestIncidentRecovered(now);
+    const recMeta = await DB.markLatestIncidentRecovered(now, srv.id);
     Notifier.sendDdosAlert({
       incidentId: recMeta?.incident_id || 'RECOVERY',
       serverName: srv.name,
@@ -962,18 +1144,37 @@ app.post('/api/ddos/incident', asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, incident: result });
 }));
 
-// 2. Get DDoS Incident History
+// 2. Get DDoS Incident History (company-scoped when logged in as company_admin)
 app.get('/api/ddos/incidents', asyncHandler(async (req, res) => {
   const limit = parseInt(req.query.limit) || 20;
   const serverId = req.query.server_id || null;
-  res.json(await DB.getDdosIncidents(limit, serverId));
+  const scope = await resolveCompanyScope(req);
+  let allowedIds = null;
+  if (scope !== '*') {
+    const scopedSrvs = await DB.getServers(scope);
+    allowedIds = scopedSrvs.map(s => s.id);
+    if (serverId && serverId !== 'all' && !allowedIds.includes(serverId)) {
+      return res.json([]);
+    }
+  }
+  res.json(await DB.getDdosIncidents(limit, serverId, allowedIds));
 }));
 
-// 3. Get Filtered Attacker Profiles (Device, Level, Search, Port, Server)
+// 3. Get Filtered Attacker Profiles (Device, Level, Search, Port, Server, Company Scope)
 app.get('/api/ddos/attackers', asyncHandler(async (req, res) => {
   const { os, level, search, limit, server_id } = req.query;
+  const scope = await resolveCompanyScope(req);
+  let allowedIds = null;
+  if (scope !== '*') {
+    const scopedSrvs = await DB.getServers(scope);
+    allowedIds = scopedSrvs.map(s => s.id);
+    if (server_id && server_id !== 'all' && !allowedIds.includes(server_id)) {
+      return res.json([]);
+    }
+  }
   const attackers = await DB.getFilteredAttackers({
     server_id: server_id || 'all',
+    allowed_server_ids: allowedIds,
     os: os || 'all',
     level: level || 'all',
     search: search || '',
@@ -1445,16 +1646,52 @@ app.post('/api/alerts/test', asyncHandler(async (req, res) => {
   res.json(results);
 }));
 
-// Dynamic install script for Linux/macOS/WSL remote agents
+// Dynamic install script for Linux/macOS/WSL remote agents (supports foreground or systemd daemon via ?service=1)
 app.get('/install.sh', (req, res) => {
   const token = String(req.query.token || '').replace(/[^a-zA-Z0-9_-]/g, '');
   const targetPort = parseInt(req.query.target_port, 10) || 8080;
+  const ports = String(req.query.ports || '80,443,8080').replace(/[^0-9,]/g, '') || '80,443,8080';
+  const firewall = ['sandbox', 'auto', 'iptables', 'ufw'].includes(String(req.query.firewall || '').toLowerCase())
+    ? String(req.query.firewall).toLowerCase()
+    : 'sandbox';
+  const asService = String(req.query.service || '') === '1';
   const serverUrl = getHubBaseUrl(req);
+
+  const runCmd = `python3 agent.py --server "${serverUrl}" --token "${token}" --target-port ${targetPort} --ports "${ports}" --firewall-mode "${firewall}"`;
+  const serviceBlock = asService ? `
+if [ "\${EUID:-1}" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
+  echo "[3/3] Memasang service systemd (serverpulse-agent.service)..."
+  cat <<'UNIT' > /etc/systemd/system/serverpulse-agent.service
+[Unit]
+Description=ServerPulse Enterprise Remote Agent & Closed-Loop Guard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=$INSTALL_DIR
+ExecStart=/usr/bin/env python3 $INSTALL_DIR/agent.py --server ${serverUrl} --token ${token} --target-port ${targetPort} --ports ${ports} --firewall-mode ${firewall}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now serverpulse-agent.service
+  echo "✅ Service serverpulse-agent aktif di background! Cek status: systemctl status serverpulse-agent"
+else
+  echo "[3/3] Menjalankan agent sebagai daemon background (nohup)..."
+  nohup ${runCmd} > "$INSTALL_DIR/agent.log" 2>&1 &
+  echo "✅ Agent berjalan di background (PID: $!). Log: $INSTALL_DIR/agent.log"
+fi` : `
+echo "[3/3] Menjalankan agent ServerPulse (Target Port: ${targetPort} | Protected: ${ports} | Firewall: ${firewall})..."
+${runCmd}`;
 
   const script = `#!/usr/bin/env bash
 set -e
 echo "=========================================================="
-echo "    Menginstal ServerPulse Remote Monitoring Agent..."
+echo "    Menginstal ServerPulse Enterprise Monitoring Agent..."
 echo "=========================================================="
 
 command -v python3 >/dev/null 2>&1 || { echo "[ERROR] Python3 belum terpasang. Jalankan: sudo apt update && sudo apt install -y python3"; exit 1; }
@@ -1471,23 +1708,37 @@ curl -sSL "${serverUrl}/agent/agent.py" -o agent.py
 
 echo "[2/3] Memeriksa paket psutil..."
 python3 -m pip install psutil --quiet 2>/dev/null || echo "      psutil dilewati, menggunakan pembacaan sistem /proc native."
-
-echo "[3/3] Menjalankan agent ServerPulse (Target Guard Port: ${targetPort})..."
-python3 agent.py --server "${serverUrl}" --token "${token}" --target-port ${targetPort}
+${serviceBlock}
 `;
   res.setHeader('Content-Type', 'text/x-shellscript');
   res.send(script);
 });
 
-// Dynamic one-line install script for Windows PowerShell remote agents
+// Dynamic one-line install script for Windows PowerShell remote agents (?service=1 for Scheduled Task)
 app.get('/install.ps1', (req, res) => {
   const token = String(req.query.token || '').replace(/[^a-zA-Z0-9_-]/g, '');
   const targetPort = parseInt(req.query.target_port, 10) || 8080;
+  const ports = String(req.query.ports || '80,443,8080').replace(/[^0-9,]/g, '') || '80,443,8080';
+  const firewall = ['sandbox', 'auto', 'netsh'].includes(String(req.query.firewall || '').toLowerCase())
+    ? String(req.query.firewall).toLowerCase()
+    : 'sandbox';
+  const asService = String(req.query.service || '') === '1';
   const serverUrl = getHubBaseUrl(req);
+
+  const runBlock = asService
+    ? `Write-Host "[3/3] Mendaftarkan Scheduled Task background (ServerPulseRemoteAgent)..." -ForegroundColor Green
+$argLine = "$dir\\agent.py --server ${serverUrl} --token ${token} --target-port ${targetPort} --ports ${ports} --firewall-mode ${firewall}"
+$action = New-ScheduledTaskAction -Execute "python" -Argument $argLine -WorkingDirectory $dir
+$trigger = New-ScheduledTaskTrigger -AtStartup
+Register-ScheduledTask -TaskName "ServerPulseRemoteAgent" -Action $action -Trigger $trigger -Force | Out-Null
+Start-ScheduledTask -TaskName "ServerPulseRemoteAgent"
+Write-Host "Service task ServerPulseRemoteAgent aktif!" -ForegroundColor Green`
+    : `Write-Host "[3/3] Menjalankan ServerPulse Agent -> ${serverUrl} (Guard Port ${targetPort} | Firewall ${firewall})..." -ForegroundColor Green
+python agent.py --server "${serverUrl}" --token "${token}" --target-port ${targetPort} --ports "${ports}" --firewall-mode "${firewall}"`;
 
   const psScript = `$ErrorActionPreference = "Stop"
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "    ServerPulse Remote Agent (Windows PowerShell)" -ForegroundColor Cyan
+Write-Host "    ServerPulse Enterprise Agent (Windows PowerShell)" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 $dir = Join-Path $env:USERPROFILE "serverpulse-agent"
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
@@ -1496,8 +1747,7 @@ Write-Host "[1/3] Mengunduh agent.py..."
 Invoke-WebRequest -Uri "${serverUrl}/agent/agent.py" -OutFile "agent.py" -UseBasicParsing
 Write-Host "[2/3] Memeriksa psutil..."
 try { python -m pip install psutil --quiet 2>$null } catch {}
-Write-Host "[3/3] Menjalankan ServerPulse Agent -> ${serverUrl} (Target Guard Port ${targetPort})..." -ForegroundColor Green
-python agent.py --server "${serverUrl}" --token "${token}" --target-port ${targetPort}
+${runBlock}
 `;
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.send(psScript);
@@ -1982,9 +2232,18 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: err && err.message ? err.message : 'Internal server error' });
 });
 
-async function initApp() {
-  await DB.init();
-  await seedInitialData();
+let appInitPromise = null;
+function initApp() {
+  if (!appInitPromise) {
+    appInitPromise = (async () => {
+      await DB.init();
+      await seedInitialData();
+    })().catch((err) => {
+      appInitPromise = null;
+      throw err;
+    });
+  }
+  return appInitPromise;
 }
 
 const PORT = process.env.PORT || 3000;

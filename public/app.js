@@ -9,6 +9,7 @@ let state = {
   selectedNodeId: 'all',
   serversList: [],
   fleetFilterStatus: 'all',
+  fleetCompanyFilter: 'all',
   fleetSearchQuery: '',
   inspectedServerId: null,
   lastFleetSweepSummary: null,
@@ -90,7 +91,17 @@ function revealDashboard(user) {
   document.getElementById('app-dashboard').classList.remove('hidden');
 
   if (user) {
-    document.getElementById('header-admin-name').textContent = user.username || 'admin';
+    const scopeLabel = user.company_scope && user.company_scope !== '*' ? ` (${user.company_scope})` : '';
+    document.getElementById('header-admin-name').textContent = `${user.username || 'admin'}${scopeLabel}`;
+    const opCard = document.getElementById('card-tenant-operators');
+    if (opCard) {
+      if (user.role === 'superadmin' || user.company_scope === '*') {
+        opCard.classList.remove('hidden');
+        fetchTenantOperators();
+      } else {
+        opCard.classList.add('hidden');
+      }
+    }
   }
 
   if (!state.isInitialized) {
@@ -420,12 +431,17 @@ function renderFleetCards(servers) {
       ? `<button onclick="deleteManagedServer('${safeHtml(s.id)}', event)" title="Hapus server" class="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-300 border border-slate-700"><i class="fa-solid fa-trash-can"></i></button>`
       : '';
 
+    const ipSummary = s.public_ip || s.private_ip
+      ? `Pub: ${s.public_ip || '-'} | LAN: ${s.private_ip || '-'}`
+      : (s.target || s.type);
+
     return `
       <div onclick="onGlobalNodeChange('${safeHtml(s.id)}')" class="cursor-pointer rounded-2xl p-4 border transition ${borderClass} flex flex-col justify-between gap-3">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
+            <div class="text-[10px] font-semibold text-cyan-400/90 uppercase tracking-wider truncate">${safeHtml(s.company_name || 'Internal Infrastructure')}</div>
             <div class="text-sm font-bold text-white truncate">${safeHtml(s.name)}</div>
-            <div class="text-[11px] text-slate-400 font-mono truncate">${safeHtml(s.id)} • ${safeHtml(s.type)}</div>
+            <div class="text-[11px] text-slate-400 font-mono truncate">${safeHtml(ipSummary)}</div>
           </div>
           ${attackPill}
         </div>
@@ -454,7 +470,7 @@ function renderFleetCards(servers) {
 
 async function populateGlobalNodeSelector() {
   try {
-    const res = await fetch(apiUrl('/api/servers'));
+    const res = await authFetch('/api/servers');
     const servers = await res.json();
     state.serversList = servers;
     renderFleetCards(servers);
@@ -536,12 +552,49 @@ function renderFleetDashboard(serversInput = null) {
   }
 
   const q = (state.fleetSearchQuery || '').toLowerCase();
+
+  // Render Per-Company Matrix Strip & Dropdown
+  const companyMap = new Map();
+  servers.forEach(s => {
+    const comp = s.company_name || 'Internal Infrastructure';
+    if (!companyMap.has(comp)) companyMap.set(comp, { name: comp, total: 0, online: 0, attacked: 0 });
+    const c = companyMap.get(comp);
+    c.total++;
+    if (s.status === 'online') c.online++;
+    if (s.is_under_attack) c.attacked++;
+  });
+
+  const matrixEl = document.getElementById('fleet-company-matrix');
+  if (matrixEl) {
+    const pills = [
+      `<button onclick="setFleetCompanyFilter('all')" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${state.fleetCompanyFilter === 'all' ? 'bg-cyan-600 text-white border-cyan-500' : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'}">🏢 Semua Perusahaan (${servers.length})</button>`
+    ];
+    companyMap.forEach(c => {
+      const active = state.fleetCompanyFilter === c.name;
+      const pillStyle = c.attacked > 0
+        ? (active ? 'bg-rose-600 text-white border-rose-500' : 'bg-rose-950/50 text-rose-200 border-rose-700/70')
+        : (active ? 'bg-cyan-600 text-white border-cyan-500' : 'bg-slate-900/90 text-slate-300 border-slate-800 hover:border-slate-700');
+      const statusText = c.attacked > 0 ? `${c.attacked} DISERANG` : `${c.online}/${c.total} Online`;
+      pills.push(`<button onclick="setFleetCompanyFilter('${safeHtml(c.name)}')" class="px-3 py-1.5 rounded-xl text-xs font-mono border transition ${pillStyle}">${safeHtml(c.name)} • ${statusText}</button>`);
+    });
+    matrixEl.innerHTML = pills.join('');
+  }
+
+  const compSelect = document.getElementById('fleet-company-select');
+  if (compSelect) {
+    const prevVal = state.fleetCompanyFilter || 'all';
+    compSelect.innerHTML = '<option value="all">🏢 Semua Perusahaan</option>' + Array.from(companyMap.keys()).map(name => `<option value="${safeHtml(name)}">${safeHtml(name)}</option>`).join('');
+    compSelect.value = companyMap.has(prevVal) ? prevVal : 'all';
+  }
+
   const filtered = servers.filter(s => {
+    const comp = s.company_name || 'Internal Infrastructure';
+    if (state.fleetCompanyFilter !== 'all' && comp !== state.fleetCompanyFilter) return false;
     if (state.fleetFilterStatus === 'online' && s.status !== 'online') return false;
     if (state.fleetFilterStatus === 'offline' && s.status !== 'offline') return false;
     if (state.fleetFilterStatus === 'attack' && !s.is_under_attack) return false;
     if (q) {
-      const hay = `${s.name} ${s.id} ${s.target || ''} ${s.tags || ''} ${s.type}`.toLowerCase();
+      const hay = `${s.name} ${s.id} ${comp} ${s.public_ip || ''} ${s.private_ip || ''} ${s.target || ''} ${s.tags || ''} ${s.type}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -563,6 +616,15 @@ function renderFleetDashboard(serversInput = null) {
     const hbText = s.last_heartbeat ? new Date(Number(s.last_heartbeat)).toLocaleTimeString('id-ID') : '-';
     const uptimeVal = s.uptime_percent !== undefined ? `${s.uptime_percent}%` : '100%';
     const osLabel = osInfo.platform ? `${osInfo.platform} (${osInfo.arch || '-'})` : (s.target || s.type);
+    const compName = s.company_name || 'Internal Infrastructure';
+    const pubIp = s.public_ip || '-';
+    const lanIp = s.private_ip || '-';
+    const clMode = (s.closed_loop_mode || 'AUTO').toUpperCase();
+    const clBadge = clMode === 'AUTO'
+      ? '<span class="px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-700/60 text-[10px] font-mono">AUTO SELF-HEAL</span>'
+      : clMode === 'MANUAL'
+        ? '<span class="px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700/60 text-[10px] font-mono">MANUAL</span>'
+        : '<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-mono">MONITOR</span>';
 
     const statusBadge = s.status === 'online'
       ? '<span class="px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800 text-[10px] font-mono font-bold">● ONLINE</span>'
@@ -584,15 +646,16 @@ function renderFleetDashboard(serversInput = null) {
     return `
       <tr class="hover:bg-slate-900/60 transition ${s.is_under_attack ? 'bg-rose-950/15' : ''}">
         <td class="py-3 px-3">
+          <div class="text-[10px] font-bold text-cyan-400 uppercase tracking-wide">${safeHtml(compName)} <span class="text-slate-500">(${safeHtml(s.environment || 'prod')})</span></div>
           <div class="font-bold text-white">${safeHtml(s.name)}</div>
           <div class="text-[11px] font-mono text-slate-400">${safeHtml(s.id)} ${s.tags ? `• <span class="text-cyan-400/80">${safeHtml(s.tags)}</span>` : ''}</div>
         </td>
-        <td class="py-3 px-3">
-          <div class="text-slate-200 font-mono text-[11px]">${safeHtml(osLabel)}</div>
-          <div class="text-[10px] text-slate-500 uppercase">${safeHtml(s.type)} (${safeHtml(s.probe_type || '-')})</div>
+        <td class="py-3 px-3 font-mono text-[11px]">
+          <div class="text-emerald-300">Pub: ${safeHtml(pubIp)}</div>
+          <div class="text-slate-400">LAN: ${safeHtml(lanIp)} • ${safeHtml(osLabel)}</div>
         </td>
         <td class="py-3 px-3">
-          <div>${statusBadge}</div>
+          <div class="flex items-center gap-1 flex-wrap">${statusBadge} ${clBadge}</div>
           <div class="text-[10px] font-mono text-slate-500 mt-1">Uptime: ${uptimeVal} | HB: ${hbText}</div>
         </td>
         <td class="py-3 px-3 font-mono text-[11px]">
@@ -618,6 +681,31 @@ function renderFleetDashboard(serversInput = null) {
       </tr>
     `;
   }).join('');
+}
+
+function setFleetCompanyFilter(company) {
+  state.fleetCompanyFilter = company || 'all';
+  renderFleetDashboard();
+}
+
+async function bulkToggleFleetClosedLoop(mode) {
+  const company = state.fleetCompanyFilter || 'all';
+  try {
+    const res = await authFetch('/api/fleet/policy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ company_name: company, closed_loop_mode: mode })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast('Gagal Update Mode', data.error || 'Akses ditolak.', 'danger');
+      return;
+    }
+    await populateGlobalNodeSelector();
+    showToast('Kebijakan Armada Diperbarui', `${data.updated_count} server diset ke mode ${mode} & akan tersinkronisasi otomatis ke agent.`, 'success');
+  } catch (_) {
+    showToast('Error', 'Gagal memperbarui kebijakan massal armada.', 'danger');
+  }
 }
 
 function setFleetFilter(status) {
@@ -797,6 +885,62 @@ function renderServerInspectModal(data) {
           <span class="text-slate-400">${safeHtml(a.device_os)} • ${a.request_count} req</span>
         </div>
       `).join('');
+
+  // Populate Closed-Loop Policy Editor
+  const pol = s.defense_policy || {};
+  const polComp = document.getElementById('insp-pol-company');
+  if (polComp) {
+    polComp.value = s.company_name || 'Internal Infrastructure';
+    polComp.disabled = state.adminUser && state.adminUser.company_scope && state.adminUser.company_scope !== '*';
+  }
+  const polMode = document.getElementById('insp-pol-mode');
+  if (polMode) polMode.value = (s.closed_loop_mode || 'AUTO').toUpperCase();
+  const polFw = document.getElementById('insp-pol-fw');
+  if (polFw) polFw.value = pol.firewall_mode || 'sandbox';
+  const polRate = document.getElementById('insp-pol-rate');
+  if (polRate) polRate.value = pol.rate_limit_per_10s || 20;
+  const polTtl = document.getElementById('insp-pol-ttl');
+  if (polTtl) polTtl.value = pol.block_ttl_sec || 45;
+  const polPorts = document.getElementById('insp-pol-ports');
+  if (polPorts) polPorts.value = Array.isArray(pol.protected_ports) ? pol.protected_ports.join(',') : '80,443,8080';
+  const polWl = document.getElementById('insp-pol-whitelist');
+  if (polWl) polWl.value = Array.isArray(pol.whitelist_ips) ? pol.whitelist_ips.join(', ') : '';
+}
+
+async function saveInspectServerPolicy() {
+  const sid = state.inspectedServerId;
+  if (!sid) return;
+  const ports = (document.getElementById('insp-pol-ports')?.value || '80,443,8080')
+    .split(',').map(p => parseInt(p.trim(), 10)).filter(p => p > 0 && p <= 65535);
+  const whitelist = (document.getElementById('insp-pol-whitelist')?.value || '')
+    .split(',').map(ip => ip.trim()).filter(Boolean);
+
+  try {
+    const res = await authFetch(`/api/servers/${encodeURIComponent(sid)}/policy`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        company_name: document.getElementById('insp-pol-company')?.value?.trim(),
+        closed_loop_mode: document.getElementById('insp-pol-mode')?.value || 'AUTO',
+        defense_policy: {
+          firewall_mode: document.getElementById('insp-pol-fw')?.value || 'sandbox',
+          rate_limit_per_10s: parseInt(document.getElementById('insp-pol-rate')?.value, 10) || 20,
+          block_ttl_sec: parseInt(document.getElementById('insp-pol-ttl')?.value, 10) || 45,
+          protected_ports: ports.length ? ports : [80, 443, 8080],
+          whitelist_ips: whitelist
+        }
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast('Gagal Simpan Kebijakan', data.error || 'Akses ditolak.', 'danger');
+      return;
+    }
+    await populateGlobalNodeSelector();
+    showToast('Kebijakan Tersimpan', `Kebijakan closed-loop ${sid} disimpan & akan disinkronkan ke agent pada heartbeat berikutnya.`, 'success');
+  } catch (_) {
+    showToast('Error', 'Gagal memperbarui kebijakan closed-loop server.', 'danger');
+  }
 }
 
 function closeInspectModal() {
@@ -852,10 +996,29 @@ function toggleNewServerTargetInput() {
   }
 }
 
+function switchProvisioningTab(tab) {
+  ['cli', 'service', 'cloud'].forEach(t => {
+    const pane = document.getElementById(`prov-pane-${t}`);
+    const btn = document.getElementById(`prov-tab-${t}`);
+    if (pane) pane.classList.toggle('hidden', t !== tab);
+    if (btn) {
+      btn.className = t === tab
+        ? 'px-2 py-1 rounded bg-cyan-600 text-white font-semibold'
+        : 'px-2 py-1 rounded bg-slate-800 text-slate-300';
+    }
+  });
+}
+
 async function handleCreateServer(event) {
   event.preventDefault();
+  const company_name = (document.getElementById('new-srv-company')?.value || '').trim() || 'Internal Infrastructure';
   const name = document.getElementById('new-srv-name').value.trim();
   const type = document.getElementById('new-srv-type').value;
+  const environment = document.getElementById('new-srv-env')?.value || 'production';
+  const closed_loop_mode = document.getElementById('new-srv-cl-mode')?.value || 'AUTO';
+  const firewall_mode = document.getElementById('new-srv-fw-mode')?.value || 'sandbox';
+  const ports = (document.getElementById('new-srv-ports')?.value || '80,443,8080')
+    .split(',').map(p => parseInt(p.trim(), 10)).filter(p => p > 0 && p <= 65535);
   const tags = document.getElementById('new-srv-tags').value.trim();
   const target = document.getElementById('new-srv-target').value.trim();
   const btn = document.getElementById('btn-create-srv');
@@ -865,7 +1028,11 @@ async function handleCreateServer(event) {
     const res = await authFetch('/api/servers', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, type, tags, target })
+      body: JSON.stringify({
+        company_name, name, type, environment, closed_loop_mode,
+        defense_policy: { firewall_mode, protected_ports: ports.length ? ports : [80, 443, 8080] },
+        tags, target
+      })
     });
     const data = await res.json();
     if (!res.ok) {
@@ -875,15 +1042,12 @@ async function handleCreateServer(event) {
 
     await populateGlobalNodeSelector();
     if (data.token) {
-      document.getElementById('install-srv-title').textContent = `Server "${data.name}" Aktif! Jalankan perintah ini di device target:`;
-      document.getElementById('cmd-install-linux').textContent = data.install_command_linux;
-      document.getElementById('cmd-install-win').textContent = data.install_command_windows;
-      document.getElementById('new-srv-result').classList.remove('hidden');
+      await showServerInstallCommands(data.id);
     } else {
       closeAddServerModal();
     }
     document.getElementById('form-add-server').reset();
-    showToast('Server Didaftarkan', `${data.name} berhasil ditambahkan ke armada.`, 'success');
+    showToast('Server Didaftarkan', `${data.name} (${data.company_name}) berhasil ditambahkan ke armada.`, 'success');
   } catch (err) {
     showToast('Error', 'Gagal mendaftarkan server baru.', 'danger');
   } finally {
@@ -891,15 +1055,91 @@ async function handleCreateServer(event) {
   }
 }
 
-function showServerInstallCommands(serverId) {
+async function showServerInstallCommands(serverId) {
   const srv = state.serversList.find(s => s.id === serverId);
-  if (!srv || !srv.token) return;
   const baseUrl = (APP_CONFIG.API_BASE || window.location.origin).replace(/\/+$/, '');
   openAddServerModal();
-  document.getElementById('install-srv-title').textContent = `Perintah Agent untuk "${srv.name}":`;
-  document.getElementById('cmd-install-linux').textContent = `curl -sSL "${baseUrl}/install.sh?token=${srv.token}&target_port=8080" | bash`;
-  document.getElementById('cmd-install-win').textContent = `iwr "${baseUrl}/install.ps1?token=${srv.token}&target_port=8080" -UseBasicParsing | iex`;
+  switchProvisioningTab('cli');
+  document.getElementById('install-srv-title').textContent = `Provisioning Kit untuk "${srv ? srv.name : serverId}":`;
   document.getElementById('new-srv-result').classList.remove('hidden');
+
+  try {
+    const res = await authFetch(`/api/servers/${encodeURIComponent(serverId)}/provisioning`);
+    if (res.ok) {
+      const kit = await res.json();
+      document.getElementById('cmd-install-linux').textContent = kit.install_linux;
+      document.getElementById('cmd-install-win').textContent = kit.install_windows;
+      document.getElementById('cmd-install-linux-svc').textContent = kit.install_linux_service;
+      document.getElementById('cmd-install-win-svc').textContent = kit.install_windows_service;
+      document.getElementById('cmd-cloud-init').textContent = kit.cloud_init_yaml;
+      document.getElementById('cmd-docker-compose').textContent = kit.docker_compose_yaml;
+      return;
+    }
+  } catch (_) {}
+
+  if (srv && srv.token) {
+    document.getElementById('cmd-install-linux').textContent = `curl -sSL "${baseUrl}/install.sh?token=${srv.token}&target_port=8080" | bash`;
+    document.getElementById('cmd-install-win').textContent = `iwr "${baseUrl}/install.ps1?token=${srv.token}&target_port=8080" -UseBasicParsing | iex`;
+  }
+}
+
+async function fetchTenantOperators() {
+  const container = document.getElementById('tenant-operators-list');
+  if (!container) return;
+  try {
+    const res = await authFetch('/api/auth/users');
+    if (!res.ok) return;
+    const users = await res.json();
+    container.innerHTML = users.map(u => {
+      const isMain = u.username === 'admin';
+      const delBtn = !isMain
+        ? `<button type="button" onclick="deleteOperatorUser('${safeHtml(u.username)}')" class="text-rose-400 hover:text-rose-300 font-semibold">Hapus</button>`
+        : '<span class="text-slate-500">Utama</span>';
+      return `
+        <div class="flex items-center justify-between bg-slate-900/60 border border-slate-800 rounded-xl px-3 py-2 font-mono">
+          <div>
+            <span class="text-white font-bold">${safeHtml(u.username)}</span>
+            <span class="text-slate-400"> • ${safeHtml(u.role)}</span>
+            <span class="text-cyan-300"> • Perusahaan: ${safeHtml(u.company_scope || '*')}</span>
+          </div>
+          ${delBtn}
+        </div>
+      `;
+    }).join('');
+  } catch (_) {}
+}
+
+async function handleCreateOperatorUser(event) {
+  event.preventDefault();
+  const username = document.getElementById('op-username').value.trim();
+  const password = document.getElementById('op-password').value;
+  const company_scope = document.getElementById('op-company').value.trim();
+  try {
+    const res = await authFetch('/api/auth/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password, full_name: `IT Admin (${company_scope})`, role: 'company_admin', company_scope })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast('Gagal Tambah Admin', data.error || 'Input tidak valid.', 'danger');
+      return;
+    }
+    event.target.reset();
+    fetchTenantOperators();
+    showToast('Operator Dibuat', `Akun ${username} untuk ${company_scope} aktif.`, 'success');
+  } catch (_) {
+    showToast('Error', 'Gagal membuat operator perusahaan.', 'danger');
+  }
+}
+
+async function deleteOperatorUser(username) {
+  if (!confirm(`Hapus operator "${username}"?`)) return;
+  const res = await authFetch(`/api/auth/users/${encodeURIComponent(username)}`, { method: 'DELETE' });
+  if (res.ok) {
+    fetchTenantOperators();
+    showToast('Operator Dihapus', `Akun ${username} dicabut.`, 'info');
+  }
 }
 
 async function deleteManagedServer(serverId, event) {
@@ -1231,7 +1471,7 @@ async function fetchAttackersTable() {
     if (state.searchQuery.trim().length > 0) params.append('search', state.searchQuery.trim());
     params.append('limit', 100);
 
-    const res = await fetch(apiUrl(`/api/ddos/attackers?${params.toString()}`));
+    const res = await authFetch(`/api/ddos/attackers?${params.toString()}`);
     const attackers = await res.json();
     renderAttackersTable(attackers);
   } catch (err) {
@@ -1487,7 +1727,7 @@ async function refreshAnsibleLogs() {
 // -------------------------------------------------------------------
 async function fetchIncidentsHistory() {
   try {
-    const res = await fetch(apiUrl('/api/ddos/incidents?limit=25'));
+    const res = await authFetch('/api/ddos/incidents?limit=25');
     const incidents = await res.json();
     const tbody = document.getElementById('incidents-history-table-body');
 

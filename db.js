@@ -48,6 +48,7 @@ const SCHEMA_STATEMENTS = [
     salt TEXT NOT NULL,
     full_name TEXT DEFAULT 'Chief Security Officer',
     role TEXT DEFAULT 'superadmin',
+    company_scope TEXT DEFAULT '*',
     last_login INTEGER,
     created_at INTEGER NOT NULL
   )`,
@@ -71,7 +72,13 @@ const SCHEMA_STATEMENTS = [
     created_at INTEGER,
     os_info TEXT,
     tags TEXT,
-    netdata_url TEXT DEFAULT 'http://localhost:19999'
+    netdata_url TEXT DEFAULT 'http://localhost:19999',
+    company_name TEXT DEFAULT 'Internal Infrastructure',
+    environment TEXT DEFAULT 'production',
+    public_ip TEXT DEFAULT '',
+    private_ip TEXT DEFAULT '',
+    closed_loop_mode TEXT DEFAULT 'AUTO',
+    defense_policy TEXT DEFAULT ''
   )`,
   `CREATE TABLE IF NOT EXISTS metrics (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -200,8 +207,17 @@ async function migrateSchema() {
       { name: 'attack_hour', type: 'INTEGER DEFAULT 0' },
       { name: 'server_id', type: "TEXT DEFAULT 'local-host'" }
     ]),
+    ensureMissingColumns('admin_users', [
+      { name: 'company_scope', type: "TEXT DEFAULT '*'" }
+    ]),
     ensureMissingColumns('servers', [
-      { name: 'netdata_url', type: "TEXT DEFAULT 'http://localhost:19999'" }
+      { name: 'netdata_url', type: "TEXT DEFAULT 'http://localhost:19999'" },
+      { name: 'company_name', type: "TEXT DEFAULT 'Internal Infrastructure'" },
+      { name: 'environment', type: "TEXT DEFAULT 'production'" },
+      { name: 'public_ip', type: "TEXT DEFAULT ''" },
+      { name: 'private_ip', type: "TEXT DEFAULT ''" },
+      { name: 'closed_loop_mode', type: "TEXT DEFAULT 'AUTO'" },
+      { name: 'defense_policy', type: "TEXT DEFAULT ''" }
     ]),
     ensureMissingColumns('ddos_incidents', [
       { name: 'server_id', type: "TEXT DEFAULT 'local-host'" },
@@ -296,10 +312,53 @@ function getIndonesianDateTime(timestamp = Date.now()) {
   return { day_name, attack_date, attack_time, attack_hour };
 }
 
+const DEFAULT_DEFENSE_POLICY = {
+  rate_limit_per_10s: 20,
+  syn_burst_threshold: 15,
+  block_ttl_sec: 45,
+  cooldown_sec: 15,
+  firewall_mode: 'sandbox',
+  protected_ports: [80, 443, 8080],
+  whitelist_ips: []
+};
+
+function parseDefensePolicy(raw) {
+  let parsed = {};
+  if (raw && typeof raw === 'string') {
+    try { parsed = JSON.parse(raw) || {}; } catch (_) {}
+  } else if (raw && typeof raw === 'object') {
+    parsed = raw;
+  }
+
+  const ports = Array.isArray(parsed.protected_ports)
+    ? parsed.protected_ports.map((p) => parseInt(p, 10)).filter((p) => p > 0 && p <= 65535)
+    : DEFAULT_DEFENSE_POLICY.protected_ports;
+
+  const whitelist = Array.isArray(parsed.whitelist_ips)
+    ? parsed.whitelist_ips.map((ip) => String(ip).trim()).filter(Boolean)
+    : [];
+
+  const fwMode = ['sandbox', 'auto', 'iptables', 'ufw', 'netsh'].includes(String(parsed.firewall_mode || '').toLowerCase())
+    ? String(parsed.firewall_mode).toLowerCase()
+    : DEFAULT_DEFENSE_POLICY.firewall_mode;
+
+  return {
+    rate_limit_per_10s: Math.max(5, parseInt(parsed.rate_limit_per_10s, 10) || DEFAULT_DEFENSE_POLICY.rate_limit_per_10s),
+    syn_burst_threshold: Math.max(5, parseInt(parsed.syn_burst_threshold, 10) || DEFAULT_DEFENSE_POLICY.syn_burst_threshold),
+    block_ttl_sec: Math.max(10, parseInt(parsed.block_ttl_sec, 10) || DEFAULT_DEFENSE_POLICY.block_ttl_sec),
+    cooldown_sec: Math.max(5, parseInt(parsed.cooldown_sec, 10) || DEFAULT_DEFENSE_POLICY.cooldown_sec),
+    firewall_mode: fwMode,
+    protected_ports: ports.length > 0 ? ports : [...DEFAULT_DEFENSE_POLICY.protected_ports],
+    whitelist_ips: [...new Set(whitelist)]
+  };
+}
+
 let initPromise = null;
 
 // Database helper functions (async, dual-mode: local SQLite file or Turso cloud)
 const DB = {
+  DEFAULT_DEFENSE_POLICY,
+  parseDefensePolicy,
   getConnectionInfo() {
     return {
       mode: isLocalFile ? 'local-sqlite' : 'turso-cloud',
@@ -333,7 +392,10 @@ const DB = {
     return initPromise;
   },
 
-  async getServers() {
+  async getServers(companyScope = '*') {
+    if (companyScope && companyScope !== '*') {
+      return queryAll('SELECT * FROM servers WHERE company_name = ? ORDER BY created_at DESC', [companyScope]);
+    }
     return queryAll('SELECT * FROM servers ORDER BY created_at DESC');
   },
 
@@ -347,9 +409,19 @@ const DB = {
   },
 
   async createServer(server) {
+    const policyJson = typeof server.defense_policy === 'string' && server.defense_policy
+      ? server.defense_policy
+      : JSON.stringify(parseDefensePolicy(server.defense_policy || {}));
+    const closedLoopMode = ['AUTO', 'MANUAL', 'MONITOR_ONLY'].includes(String(server.closed_loop_mode || '').toUpperCase())
+      ? String(server.closed_loop_mode).toUpperCase()
+      : 'AUTO';
+
     await queryRun(
-      `INSERT INTO servers (id, name, type, target, probe_type, token, status, last_heartbeat, created_at, os_info, tags, netdata_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO servers (
+         id, name, type, target, probe_type, token, status, last_heartbeat, created_at,
+         os_info, tags, netdata_url, company_name, environment, public_ip, private_ip,
+         closed_loop_mode, defense_policy
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         server.id,
         server.name,
@@ -362,25 +434,82 @@ const DB = {
         server.created_at || Date.now(),
         server.os_info ? (typeof server.os_info === 'string' ? server.os_info : JSON.stringify(server.os_info)) : null,
         server.tags || '',
-        server.netdata_url || 'http://localhost:19999'
+        server.netdata_url || 'http://localhost:19999',
+        (server.company_name || 'Internal Infrastructure').trim(),
+        (server.environment || 'production').trim(),
+        (server.public_ip || '').trim(),
+        (server.private_ip || '').trim(),
+        closedLoopMode,
+        policyJson
       ]
     );
     return this.getServerById(server.id);
   },
 
-  async updateServerStatus(id, status, lastHeartbeat = Date.now(), osInfo = null) {
+  async updateServerStatus(id, status, lastHeartbeat = Date.now(), osInfo = null, networkIps = null) {
+    const sets = ['status = ?', 'last_heartbeat = ?'];
+    const args = [status, lastHeartbeat];
+
     if (osInfo) {
-      const osStr = typeof osInfo === 'string' ? osInfo : JSON.stringify(osInfo);
-      await queryRun(
-        `UPDATE servers SET status = ?, last_heartbeat = ?, os_info = ? WHERE id = ?`,
-        [status, lastHeartbeat, osStr, id]
-      );
-    } else {
-      await queryRun(
-        `UPDATE servers SET status = ?, last_heartbeat = ? WHERE id = ?`,
-        [status, lastHeartbeat, id]
-      );
+      sets.push('os_info = ?');
+      args.push(typeof osInfo === 'string' ? osInfo : JSON.stringify(osInfo));
     }
+    if (networkIps && networkIps.public_ip) {
+      sets.push('public_ip = ?');
+      args.push(String(networkIps.public_ip).trim());
+    }
+    if (networkIps && networkIps.private_ip) {
+      sets.push('private_ip = ?');
+      args.push(String(networkIps.private_ip).trim());
+    }
+
+    args.push(id);
+    await queryRun(`UPDATE servers SET ${sets.join(', ')} WHERE id = ?`, args);
+  },
+
+  async updateServerPolicy(id, updates = {}) {
+    const existing = await this.getServerById(id);
+    if (!existing) return null;
+
+    const sets = [];
+    const args = [];
+    if (updates.company_name !== undefined && String(updates.company_name).trim()) {
+      sets.push('company_name = ?');
+      args.push(String(updates.company_name).trim());
+    }
+    if (updates.environment !== undefined && String(updates.environment).trim()) {
+      sets.push('environment = ?');
+      args.push(String(updates.environment).trim());
+    }
+    if (updates.closed_loop_mode !== undefined) {
+      const normalized = String(updates.closed_loop_mode).toUpperCase();
+      if (['AUTO', 'MANUAL', 'MONITOR_ONLY'].includes(normalized)) {
+        sets.push('closed_loop_mode = ?');
+        args.push(normalized);
+      }
+    }
+    if (updates.defense_policy !== undefined) {
+      const merged = parseDefensePolicy({
+        ...parseDefensePolicy(existing.defense_policy),
+        ...(typeof updates.defense_policy === 'object' && updates.defense_policy !== null ? updates.defense_policy : {})
+      });
+      sets.push('defense_policy = ?');
+      args.push(JSON.stringify(merged));
+    }
+
+    if (sets.length > 0) {
+      args.push(id);
+      await queryRun(`UPDATE servers SET ${sets.join(', ')} WHERE id = ?`, args);
+    }
+    return this.getServerById(id);
+  },
+
+  async updateFleetPolicy({ company_name = null, closed_loop_mode = null, defense_policy = null }) {
+    const servers = await this.getServers(company_name && company_name !== 'all' ? company_name : '*');
+    for (const srv of servers) {
+      await this.updateServerPolicy(srv.id, { closed_loop_mode, defense_policy });
+    }
+    return servers.length;
   },
 
   async deleteServer(id) {
@@ -698,12 +827,17 @@ const DB = {
     return Number(info.lastInsertRowid);
   },
 
-  async getDdosIncidents(limit = 20, serverId = null) {
-    let sql = 'SELECT * FROM ddos_incidents';
+  async getDdosIncidents(limit = 20, serverId = null, allowedServerIds = null) {
+    if (Array.isArray(allowedServerIds) && allowedServerIds.length === 0) return [];
+    let sql = 'SELECT * FROM ddos_incidents WHERE 1=1';
     const params = [];
     if (serverId && serverId !== 'all') {
-      sql += ' WHERE server_id = ?';
+      sql += ' AND server_id = ?';
       params.push(serverId);
+    } else if (Array.isArray(allowedServerIds)) {
+      const ph = allowedServerIds.map(() => '?').join(', ');
+      sql += ` AND server_id IN (${ph})`;
+      params.push(...allowedServerIds);
     }
     sql += ' ORDER BY created_at DESC LIMIT ?';
     params.push(limit);
@@ -753,6 +887,11 @@ const DB = {
     if (options.server_id && options.server_id !== 'all') {
       sql += ' AND server_id = ?';
       params.push(options.server_id);
+    } else if (Array.isArray(options.allowed_server_ids)) {
+      if (options.allowed_server_ids.length === 0) return [];
+      const ph = options.allowed_server_ids.map(() => '?').join(', ');
+      sql += ` AND server_id IN (${ph})`;
+      params.push(...options.allowed_server_ids);
     }
 
     if (options.os && options.os !== 'all') {
@@ -864,23 +1003,27 @@ const DB = {
     `);
   },
 
-  async markLatestIncidentRecovered(recoveredAt = Date.now()) {
-    const latest = await queryGet(`
-      SELECT id, incident_id, detected_at, created_at
+  async markLatestIncidentRecovered(recoveredAt = Date.now(), serverId = null) {
+    let sql = `
+      SELECT id, incident_id, server_id, detected_at, created_at
       FROM ddos_incidents
-      WHERE recovered_at IS NULL AND status != 'NORMAL'
-      ORDER BY created_at DESC
-      LIMIT 1
-    `);
+      WHERE recovered_at IS NULL AND status != 'NORMAL'`;
+    const args = [];
+    if (serverId) {
+      sql += ' AND server_id = ?';
+      args.push(serverId);
+    }
+    sql += ' ORDER BY created_at DESC LIMIT 1';
+    const latest = await queryGet(sql, args);
     if (!latest) return null;
 
     const startTs = Number(latest.detected_at || latest.created_at || recoveredAt);
     const mttrMs = Math.max(0, recoveredAt - startTs);
     await queryRun(
-      `UPDATE ddos_incidents SET recovered_at = ?, mttr_ms = ? WHERE id = ?`,
+      `UPDATE ddos_incidents SET recovered_at = ?, mttr_ms = ?, status = 'NORMAL' WHERE id = ?`,
       [recoveredAt, mttrMs, latest.id]
     );
-    return { incident_id: latest.incident_id, recovered_at: recoveredAt, mttr_ms: mttrMs };
+    return { incident_id: latest.incident_id, server_id: latest.server_id, recovered_at: recoveredAt, mttr_ms: mttrMs };
   },
 
   async getEvaluationSummary() {
@@ -1053,8 +1196,43 @@ const DB = {
       username: user.username,
       full_name: user.full_name,
       role: user.role,
+      company_scope: user.company_scope || '*',
       last_login: user.last_login
     };
+  },
+
+  async createAdminUser({ username, password, full_name = 'IT Company Operator', role = 'company_admin', company_scope = '*' }) {
+    const cleanUser = String(username || '').trim();
+    if (!cleanUser || !password || String(password).length < 6) {
+      return { success: false, error: 'Username dan password minimal 6 karakter wajib diisi.' };
+    }
+    const existing = await queryGet('SELECT id FROM admin_users WHERE username = ?', [cleanUser]);
+    if (existing) {
+      return { success: false, error: 'Username sudah terdaftar.' };
+    }
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = hashPassword(password, salt);
+    const validRole = role === 'superadmin' ? 'superadmin' : 'company_admin';
+    const scope = validRole === 'superadmin' ? '*' : (String(company_scope || '').trim() || 'Internal Infrastructure');
+    await queryRun(
+      `INSERT INTO admin_users (username, password_hash, salt, full_name, role, company_scope, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [cleanUser, hash, salt, String(full_name || cleanUser).trim(), validRole, scope, Date.now()]
+    );
+    return { success: true, user: { username: cleanUser, full_name, role: validRole, company_scope: scope } };
+  },
+
+  async listAdminUsers() {
+    return queryAll('SELECT id, username, full_name, role, company_scope, last_login, created_at FROM admin_users ORDER BY id ASC');
+  },
+
+  async deleteAdminUser(username) {
+    if (username === 'admin') return { success: false, error: 'Akun superadmin utama tidak dapat dihapus.' };
+    await client.batch([
+      { sql: 'DELETE FROM admin_sessions WHERE username = ?', args: [username] },
+      { sql: 'DELETE FROM admin_users WHERE username = ?', args: [username] }
+    ], 'write');
+    return { success: true };
   },
 
   async createAdminSession(username) {
@@ -1088,7 +1266,7 @@ const DB = {
     const now = Date.now();
 
     return queryGet(
-      `SELECT s.token, s.username, s.expires_at, u.full_name, u.role
+      `SELECT s.token, s.username, s.expires_at, u.full_name, u.role, COALESCE(u.company_scope, '*') AS company_scope
        FROM admin_sessions s
        JOIN admin_users u ON s.username = u.username
        WHERE s.token = ? AND s.expires_at > ?`,

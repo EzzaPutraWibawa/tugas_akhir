@@ -919,6 +919,33 @@
         </div>
       </div>
 
+      <!-- Multi-Company IT Operator Accounts Card (Superadmin Only) -->
+      <div id="card-tenant-operators" class="glass-panel rounded-3xl p-6 border border-slate-800 space-y-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 flex items-center justify-center text-lg">
+            <i class="fa-solid fa-users-gear"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-white text-sm">Manajemen Operator IT Perusahaan (Multi-Tenant RBAC)</h3>
+            <p class="text-xs text-slate-400">Buat akun login khusus untuk Admin IT perusahaan agar hanya memantau &amp; mengendalikan server perusahaannya sendiri</p>
+          </div>
+        </div>
+
+        <form onsubmit="handleCreateOperatorUser(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <input type="text" id="op-username" required placeholder="Username (mis: it_maju)"
+            class="bg-[#070b14] border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500 font-mono">
+          <input type="password" id="op-password" required placeholder="Password (min 6)"
+            class="bg-[#070b14] border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500 font-mono">
+          <input type="text" id="op-company" required placeholder="Nama Perusahaan (mis: PT Maju Jaya)"
+            class="bg-[#070b14] border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
+          <button type="submit" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-user-plus"></i> Tambah Admin Perusahaan
+          </button>
+        </form>
+
+        <div id="tenant-operators-list" class="space-y-1.5 text-xs"></div>
+      </div>
+
       <!-- Admin Security & Password Change Card -->
       <div class="glass-panel rounded-3xl p-6 border border-slate-800 space-y-4">
         <div class="flex items-center gap-3">
@@ -976,6 +1003,9 @@
           <p class="text-xs sm:text-sm text-slate-400 mt-1">Pantau kesehatan semua node, jalankan pengecekan jarak jauh sekaligus, dan inspeksi kinerja & proses per server.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
+          <button onclick="bulkToggleFleetClosedLoop('AUTO')" class="px-3.5 py-2.5 rounded-xl bg-cyan-950/70 hover:bg-cyan-900/70 text-cyan-300 border border-cyan-700/60 text-xs font-semibold flex items-center gap-1.5 transition active:scale-95">
+            <i class="fa-solid fa-robot"></i> <span>Set Semua AUTO</span>
+          </button>
           <button id="btn-fleet-sweep" onclick="runFleetHealthSweep()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-lg shadow-emerald-600/20 flex items-center gap-2 transition active:scale-95">
             <i id="icon-fleet-sweep" class="fa-solid fa-heart-pulse"></i> <span>Cek Seluruh Server Sekarang</span>
           </button>
@@ -984,6 +1014,9 @@
           </button>
         </div>
       </div>
+
+      <!-- Per-Company Attack & Status Matrix -->
+      <div id="fleet-company-matrix" class="flex flex-wrap items-center gap-2"></div>
 
       <!-- 5 Global Fleet KPI Summary Cards -->
       <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
@@ -1016,17 +1049,23 @@
 
       <!-- Filter & Directory Table -->
       <div class="glass-panel rounded-3xl p-5 border border-slate-800 space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-1.5" id="fleet-filter-group">
             <button onclick="setFleetFilter('all')" id="flt-btn-all" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-600 text-white">Semua</button>
             <button onclick="setFleetFilter('online')" id="flt-btn-online" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900 text-slate-300 border border-slate-800 hover:text-white">Online</button>
             <button onclick="setFleetFilter('attack')" id="flt-btn-attack" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900 text-rose-300 border border-slate-800 hover:text-rose-200">Sedang Diserang</button>
             <button onclick="setFleetFilter('offline')" id="flt-btn-offline" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900 text-slate-400 border border-slate-800 hover:text-white">Offline</button>
           </div>
-          <div class="relative w-full sm:w-64">
-            <i class="fa-solid fa-magnifying-glass text-slate-500 text-xs absolute left-3 top-3"></i>
-            <input type="text" id="fleet-search-input" oninput="onFleetSearchChange(this.value)" placeholder="Cari nama server, IP, tags..."
-              class="w-full bg-[#070b14] border border-slate-700 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="fleet-company-select" onchange="setFleetCompanyFilter(this.value)"
+              class="bg-[#070b14] border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
+              <option value="all">🏢 Semua Perusahaan</option>
+            </select>
+            <div class="relative w-full sm:w-64">
+              <i class="fa-solid fa-magnifying-glass text-slate-500 text-xs absolute left-3 top-3"></i>
+              <input type="text" id="fleet-search-input" oninput="onFleetSearchChange(this.value)" placeholder="Cari perusahaan, node, IP publik/LAN..."
+                class="w-full bg-[#070b14] border border-slate-700 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
+            </div>
           </div>
         </div>
 
@@ -1034,9 +1073,9 @@
           <table class="w-full text-left border-collapse">
             <thead>
               <tr class="border-b border-slate-800 text-[11px] font-mono text-slate-400 uppercase">
-                <th class="py-3 px-3">Server / Node</th>
-                <th class="py-3 px-3">Tipe &amp; OS / Target</th>
-                <th class="py-3 px-3">Status &amp; Uptime</th>
+                <th class="py-3 px-3">Perusahaan &amp; Server</th>
+                <th class="py-3 px-3">Dual IP (Publik / LAN) &amp; OS</th>
+                <th class="py-3 px-3">Status &amp; Closed-Loop</th>
                 <th class="py-3 px-3">Kinerja (CPU / RAM / Disk)</th>
                 <th class="py-3 px-3">Network RX / TX</th>
                 <th class="py-3 px-3">Status Keamanan</th>
@@ -1154,79 +1193,212 @@
               <div id="insp-attackers-list" class="space-y-1.5 text-xs max-h-40 overflow-y-auto"></div>
             </div>
           </div>
+
+          <!-- Remote Closed-Loop & Self-Healing Policy Editor -->
+          <div class="bg-[#070b14] rounded-2xl p-4 border border-slate-800 space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-bold text-cyan-300 uppercase flex items-center gap-2">
+                <i class="fa-solid fa-sliders"></i> Kebijakan Closed-Loop &amp; Self-Healing Node
+              </h4>
+              <span class="text-[10px] font-mono text-slate-500">Sync otomatis Hub &rarr; Agent</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5 text-xs">
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">Perusahaan (Tenant)</label>
+                <input type="text" id="insp-pol-company" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">Mode Closed-Loop</label>
+                <select id="insp-pol-mode" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+                  <option value="AUTO">AUTO (Self-Healing Aktif)</option>
+                  <option value="MANUAL">MANUAL (Persetujuan Admin)</option>
+                  <option value="MONITOR_ONLY">MONITOR ONLY</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">Firewall Driver</label>
+                <select id="insp-pol-fw" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+                  <option value="sandbox">sandbox (Safe Guard)</option>
+                  <option value="auto">auto (OS Firewall jika Root)</option>
+                  <option value="iptables">iptables (Linux)</option>
+                  <option value="ufw">ufw (Ubuntu)</option>
+                  <option value="netsh">netsh (Windows)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">Rate Limit / TTL Ban (s)</label>
+                <div class="flex gap-1.5">
+                  <input type="number" id="insp-pol-rate" min="5" value="20" title="Max req/10s" class="w-1/2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                  <input type="number" id="insp-pol-ttl" min="10" value="45" title="Durasi blokir (detik)" class="w-1/2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                </div>
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">Port Produksi Dilindungi</label>
+                <input type="text" id="insp-pol-ports" placeholder="80,443,8080" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">Whitelist IP (Pisahkan koma)</label>
+                <input type="text" id="insp-pol-whitelist" placeholder="103.1.2.3, 192.168.1.5" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+              </div>
+            </div>
+            <div class="flex justify-end">
+              <button type="button" onclick="saveInspectServerPolicy()" class="px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-floppy-disk"></i> Simpan Kebijakan &amp; Sync ke Agent
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ADD SERVER & REMOTE AGENT INSTALL MODAL -->
-  <div id="modal-add-server" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="glass-panel rounded-3xl p-6 border border-slate-700/80 max-w-xl w-full space-y-5 shadow-2xl">
+  <!-- ADD SERVER & ENTERPRISE PROVISIONING MODAL -->
+  <div id="modal-add-server" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="glass-panel rounded-3xl p-6 border border-slate-700/80 max-w-2xl w-full space-y-5 shadow-2xl my-6 max-h-[92vh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 flex items-center justify-center">
             <i class="fa-solid fa-server"></i>
           </div>
           <div>
-            <h3 class="font-bold text-white text-base">Konfigurasi Server Remote Baru</h3>
-            <p class="text-xs text-slate-400">Hubungkan device Anda atau device lain ke Central Dashboard</p>
+            <h3 class="font-bold text-white text-base">Provisioning &amp; Konfigurasi Server Perusahaan Baru</h3>
+            <p class="text-xs text-slate-400">Daftarkan server klien mana saja &amp; hubungkan ke Central SOC Hub</p>
           </div>
         </div>
         <button onclick="closeAddServerModal()" class="text-slate-400 hover:text-white px-2 py-1 text-lg">&times;</button>
       </div>
 
-      <form id="form-add-server" onsubmit="handleCreateServer(event)" class="space-y-4">
-        <div>
-          <label class="block text-xs font-medium text-slate-300 mb-1.5">Nama Server / Device</label>
-          <input type="text" id="new-srv-name" required placeholder="Contoh: Device 3 - Web Node Kampus"
-            class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500">
-        </div>
+      <form id="form-add-server" onsubmit="handleCreateServer(event)" class="space-y-3.5">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-medium text-slate-300 mb-1.5">Tipe Monitoring</label>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Nama Perusahaan / Tenant</label>
+            <input type="text" id="new-srv-company" placeholder="Contoh: PT Maju Jaya Teknologi"
+              class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Nama Server / Host</label>
+            <input type="text" id="new-srv-name" required placeholder="Contoh: Prod Web 01 (Jakarta)"
+              class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Tipe Monitoring</label>
             <select id="new-srv-type" onchange="toggleNewServerTargetInput()"
-              class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500">
-              <option value="agent">Remote Agent (Push 24/7 + Deteksi DDoS)</option>
+              class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+              <option value="agent">Remote Agent (24/7 + Guard)</option>
               <option value="probe">External HTTP/TCP Probe</option>
             </select>
           </div>
           <div>
-            <label class="block text-xs font-medium text-slate-300 mb-1.5">Label / Lokasi (Tags)</label>
-            <input type="text" id="new-srv-tags" placeholder="production,bali,node-3"
-              class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500">
+            <label class="block text-xs font-medium text-slate-300 mb-1">Mode Closed-Loop</label>
+            <select id="new-srv-cl-mode"
+              class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500 font-mono">
+              <option value="AUTO">AUTO (Self-Healing)</option>
+              <option value="MANUAL">MANUAL (Approval)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Firewall Driver</label>
+            <select id="new-srv-fw-mode"
+              class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500 font-mono">
+              <option value="sandbox">sandbox (Safe Demo)</option>
+              <option value="auto">auto (OS Firewall)</option>
+              <option value="iptables">iptables (Linux)</option>
+              <option value="ufw">ufw (Ubuntu)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Environment</label>
+            <select id="new-srv-env" class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+              <option value="production">production</option>
+              <option value="staging">staging</option>
+              <option value="development">development</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Protected Ports</label>
+            <input type="text" id="new-srv-ports" value="80,443,8080"
+              class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-cyan-500">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Tags Lokasi</label>
+            <input type="text" id="new-srv-tags" placeholder="jakarta,nginx,cloud"
+              class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
           </div>
         </div>
         <div id="new-srv-target-wrap">
-          <label class="block text-xs font-medium text-slate-300 mb-1.5">IP / URL Target (Opsional untuk Agent)</label>
-          <input type="text" id="new-srv-target" placeholder="http://IP-DEVICE:8080 atau biarkan kosong"
-            class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500 font-mono">
+          <label class="block text-xs font-medium text-slate-300 mb-1">IP / URL Target (Opsional untuk Agent — IP terdeteksi otomatis)</label>
+          <input type="text" id="new-srv-target" placeholder="http://IP-SERVER:8080 atau biarkan kosong"
+            class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-cyan-500 font-mono">
         </div>
         <div class="flex justify-end gap-2 pt-1">
           <button type="button" onclick="closeAddServerModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">Batal</button>
-          <button type="submit" id="btn-create-srv" class="px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white text-xs font-semibold shadow-lg">Buat Token & Perintah Install</button>
+          <button type="submit" id="btn-create-srv" class="px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white text-xs font-semibold shadow-lg">Buat Token &amp; Perintah Provisioning</button>
         </div>
       </form>
 
-      <!-- Result Box: Ready-to-copy 1-line commands -->
+      <!-- Result Box: Provisioning Kit (Terminal, systemd Service, cloud-init, docker-compose) -->
       <div id="new-srv-result" class="hidden space-y-3 bg-[#070b14] border border-emerald-700/60 rounded-2xl p-4">
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-between flex-wrap gap-2">
           <span class="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
             <i class="fa-solid fa-circle-check"></i> <span id="install-srv-title">Server Terdaftar! Jalankan di Device Target:</span>
           </span>
-        </div>
-        <div>
-          <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
-            <span>Linux / macOS / WSL Ubuntu (1-Baris Terminal)</span>
-            <button type="button" onclick="copyTextCommand('cmd-install-linux')" class="text-cyan-400 hover:text-cyan-300 font-semibold"><i class="fa-regular fa-copy"></i> Salin</button>
+          <div class="flex gap-1 text-[10px] font-mono">
+            <button type="button" onclick="switchProvisioningTab('cli')" id="prov-tab-cli" class="px-2 py-1 rounded bg-cyan-600 text-white font-semibold">One-Liner CLI</button>
+            <button type="button" onclick="switchProvisioningTab('service')" id="prov-tab-service" class="px-2 py-1 rounded bg-slate-800 text-slate-300">Systemd / Service</button>
+            <button type="button" onclick="switchProvisioningTab('cloud')" id="prov-tab-cloud" class="px-2 py-1 rounded bg-slate-800 text-slate-300">Cloud-Init &amp; Docker</button>
           </div>
-          <code id="cmd-install-linux" class="block text-[11px] font-mono bg-slate-900 border border-slate-800 text-cyan-300 p-2.5 rounded-xl break-all"></code>
         </div>
-        <div>
-          <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
-            <span>Windows PowerShell (1-Baris Terminal)</span>
-            <button type="button" onclick="copyTextCommand('cmd-install-win')" class="text-cyan-400 hover:text-cyan-300 font-semibold"><i class="fa-regular fa-copy"></i> Salin</button>
+        <div id="prov-pane-cli" class="space-y-2.5">
+          <div>
+            <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+              <span>Linux / Ubuntu / WSL (Terminal Langsung)</span>
+              <button type="button" onclick="copyTextCommand('cmd-install-linux')" class="text-cyan-400 hover:text-cyan-300 font-semibold"><i class="fa-regular fa-copy"></i> Salin</button>
+            </div>
+            <code id="cmd-install-linux" class="block text-[11px] font-mono bg-slate-900 border border-slate-800 text-cyan-300 p-2.5 rounded-xl break-all"></code>
           </div>
-          <code id="cmd-install-win" class="block text-[11px] font-mono bg-slate-900 border border-slate-800 text-amber-300 p-2.5 rounded-xl break-all"></code>
+          <div>
+            <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+              <span>Windows PowerShell (Terminal Langsung)</span>
+              <button type="button" onclick="copyTextCommand('cmd-install-win')" class="text-cyan-400 hover:text-cyan-300 font-semibold"><i class="fa-regular fa-copy"></i> Salin</button>
+            </div>
+            <code id="cmd-install-win" class="block text-[11px] font-mono bg-slate-900 border border-slate-800 text-amber-300 p-2.5 rounded-xl break-all"></code>
+          </div>
+        </div>
+        <div id="prov-pane-service" class="hidden space-y-2.5">
+          <div>
+            <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+              <span>Linux Production Service (systemd Auto-Start 24/7)</span>
+              <button type="button" onclick="copyTextCommand('cmd-install-linux-svc')" class="text-cyan-400 hover:text-cyan-300 font-semibold"><i class="fa-regular fa-copy"></i> Salin</button>
+            </div>
+            <code id="cmd-install-linux-svc" class="block text-[11px] font-mono bg-slate-900 border border-slate-800 text-emerald-300 p-2.5 rounded-xl break-all"></code>
+          </div>
+          <div>
+            <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+              <span>Windows Background Task (Task Scheduler On-Boot)</span>
+              <button type="button" onclick="copyTextCommand('cmd-install-win-svc')" class="text-cyan-400 hover:text-cyan-300 font-semibold"><i class="fa-regular fa-copy"></i> Salin</button>
+            </div>
+            <code id="cmd-install-win-svc" class="block text-[11px] font-mono bg-slate-900 border border-slate-800 text-amber-300 p-2.5 rounded-xl break-all"></code>
+          </div>
+        </div>
+        <div id="prov-pane-cloud" class="hidden space-y-2.5">
+          <div>
+            <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+              <span>cloud-init.yaml (Auto-Provision saat Pembuatan VM/VPS Baru)</span>
+              <button type="button" onclick="copyTextCommand('cmd-cloud-init')" class="text-cyan-400 hover:text-cyan-300 font-semibold"><i class="fa-regular fa-copy"></i> Salin</button>
+            </div>
+            <pre id="cmd-cloud-init" class="text-[10px] font-mono bg-slate-900 border border-slate-800 text-cyan-200 p-2.5 rounded-xl overflow-x-auto max-h-36"></pre>
+          </div>
+          <div>
+            <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+              <span>docker-compose.yml (Containerized Enterprise Agent)</span>
+              <button type="button" onclick="copyTextCommand('cmd-docker-compose')" class="text-cyan-400 hover:text-cyan-300 font-semibold"><i class="fa-regular fa-copy"></i> Salin</button>
+            </div>
+            <pre id="cmd-docker-compose" class="text-[10px] font-mono bg-slate-900 border border-slate-800 text-purple-200 p-2.5 rounded-xl overflow-x-auto max-h-36"></pre>
+          </div>
         </div>
       </div>
     </div>

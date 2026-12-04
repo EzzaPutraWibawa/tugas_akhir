@@ -14,6 +14,7 @@ import json
 import os
 import platform
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -49,20 +50,169 @@ def classify_user_agent(ua: str) -> tuple[str, str]:
     return ("HTTP Client", "desktop")
 
 
+def detect_private_ip() -> str:
+    """Detect local LAN/Private IPv4 address of this node without external DNS."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        if ip and not ip.startswith("127."):
+            return ip
+    except Exception:
+        pass
+    finally:
+        try:
+            s.close()
+        except Exception:
+            pass
+    try:
+        ip = socket.gethostbyname(socket.gethostname())
+        return ip or "127.0.0.1"
+    except Exception:
+        return "127.0.0.1"
+
+
+class FirewallDriver:
+    """Systematized OS Firewall & Sandbox Self-Healing Driver with automatic TTL expiration."""
+
+    def __init__(self, mode: str = "sandbox", block_ttl_sec: int = 45):
+        self.mode = mode
+        self.block_ttl_sec = max(10, int(block_ttl_sec))
+        self.whitelist: set[str] = {"127.0.0.1", "::1", "0.0.0.0"}
+        self.active_bans: dict[str, dict] = {}
+        self.lock = threading.Lock()
+
+    def update_policy(self, mode: str = None, block_ttl_sec: int = None, whitelist_ips: list = None):
+        with self.lock:
+            if mode and mode in ("sandbox", "auto", "iptables", "ufw", "netsh"):
+                self.mode = mode
+            if block_ttl_sec is not None:
+                self.block_ttl_sec = max(10, int(block_ttl_sec))
+            if whitelist_ips is not None:
+                self.whitelist = {"127.0.0.1", "::1", "0.0.0.0"} | {str(ip).strip() for ip in whitelist_ips if str(ip).strip()}
+
+    def is_whitelisted(self, ip: str) -> bool:
+        return ip in self.whitelist
+
+    def _effective_driver(self) -> str:
+        if self.mode == "sandbox":
+            return "sandbox"
+        sys_name = platform.system()
+        is_admin = (os.geteuid() == 0) if hasattr(os, "geteuid") else False
+        if self.mode == "auto":
+            if sys_name == "Linux" and is_admin:
+                return "iptables"
+            return "sandbox"
+        return self.mode if is_admin or sys_name == "Windows" else "sandbox"
+
+    def block_ip(self, ip: str, reason: str = "DDoS Anomaly") -> str:
+        if not ip or self.is_whitelisted(ip):
+            return "WHITELISTED_SKIP"
+        if not re.match(r"^\d{1,3}(\.\d{1,3}){3}$", ip):
+            return "INVALID_IP_SKIP"
+
+        driver = self._effective_driver()
+        now = time.time()
+        with self.lock:
+            if ip in self.active_bans:
+                self.active_bans[ip]["expires_at"] = now + self.block_ttl_sec
+                return self.active_bans[ip]["action"]
+
+            action_label = "BLOCKED_SANDBOX_GUARD"
+            try:
+                if driver == "iptables":
+                    subprocess.run(["iptables", "-I", "INPUT", "-s", ip, "-j", "DROP"], check=False, timeout=3)
+                    action_label = "BLOCKED_IPTABLES_DROP"
+                elif driver == "ufw":
+                    subprocess.run(["ufw", "deny", "from", ip], check=False, timeout=3)
+                    action_label = "BLOCKED_UFW_DENY"
+                elif driver == "netsh" and platform.system() == "Windows":
+                    rule_name = f"ServerPulse_Block_{ip}"
+                    subprocess.run(
+                        ["netsh", "advfirewall", "firewall", "add", "rule", f"name={rule_name}", "dir=in", "action=block", f"remoteip={ip}"],
+                        check=False, timeout=4, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                    )
+                    action_label = "BLOCKED_WINDOWS_NETSH"
+            except Exception:
+                action_label = "BLOCKED_SANDBOX_FALLBACK"
+
+            self.active_bans[ip] = {
+                "driver": driver,
+                "action": action_label,
+                "reason": reason,
+                "blocked_at": now,
+                "expires_at": now + self.block_ttl_sec
+            }
+            return action_label
+
+    def unblock_ip(self, ip: str):
+        with self.lock:
+            info = self.active_bans.pop(ip, None)
+        if not info:
+            return
+        driver = info.get("driver", "sandbox")
+        try:
+            if driver == "iptables":
+                subprocess.run(["iptables", "-D", "INPUT", "-s", ip, "-j", "DROP"], check=False, timeout=3)
+            elif driver == "ufw":
+                subprocess.run(["ufw", "delete", "deny", "from", ip], check=False, timeout=3)
+            elif driver == "netsh" and platform.system() == "Windows":
+                rule_name = f"ServerPulse_Block_{ip}"
+                subprocess.run(
+                    ["netsh", "advfirewall", "firewall", "delete", "rule", f"name={rule_name}"],
+                    check=False, timeout=4, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                )
+        except Exception:
+            pass
+
+    def flush_all(self) -> int:
+        with self.lock:
+            ips = list(self.active_bans.keys())
+        for ip in ips:
+            self.unblock_ip(ip)
+        return len(ips)
+
+    def reconcile_ttl(self) -> list[str]:
+        now = time.time()
+        with self.lock:
+            expired = [ip for ip, meta in self.active_bans.items() if meta["expires_at"] <= now]
+        for ip in expired:
+            self.unblock_ip(ip)
+        return expired
+
+
 class LocalTargetGuard:
     """Thread-safe sliding-window rate limiter & attack detector for local HTTP target port."""
 
-    def __init__(self, threshold: int = 12, window_sec: int = 10, block_sec: int = 60, target_port: int = 8080):
+    def __init__(self, threshold: int = 20, window_sec: int = 10, block_sec: int = 45, target_port: int = 8080, firewall: FirewallDriver = None):
         self.threshold = threshold
         self.window_sec = window_sec
         self.block_sec = block_sec
         self.target_port = target_port
+        self.firewall = firewall
+        self.closed_loop_mode = "AUTO"
+        self.whitelist: set[str] = set()
         self.lock = threading.Lock()
         self.events: dict[str, list[float]] = {}
         self.blocked: dict[str, float] = {}
         self.last_alert_at: dict[str, float] = {}
         self.attack_active = False
+        self.attack_started_at = 0.0
         self.pending_alerts: list[dict] = []
+
+    def sync_policy(self, policy: dict):
+        if not policy:
+            return
+        with self.lock:
+            mode = str(policy.get("closed_loop_mode", self.closed_loop_mode)).upper()
+            if mode in ("AUTO", "MANUAL", "MONITOR_ONLY"):
+                self.closed_loop_mode = mode
+            if policy.get("rate_limit_per_10s"):
+                self.threshold = max(5, int(policy["rate_limit_per_10s"]))
+            if policy.get("block_ttl_sec"):
+                self.block_sec = max(10, int(policy["block_ttl_sec"]))
+            if isinstance(policy.get("whitelist_ips"), list):
+                self.whitelist = {str(ip).strip() for ip in policy["whitelist_ips"] if str(ip).strip()}
 
     def apply_manual_block(self, level: int):
         with self.lock:
@@ -73,12 +223,17 @@ class LocalTargetGuard:
         with self.lock:
             self.blocked.clear()
             self.events.clear()
-            self.threshold = 12
+            self.threshold = 20
             self.attack_active = False
+        if self.firewall:
+            self.firewall.flush_all()
 
     def evaluate(self, client_ip: str, user_agent: str):
         now = time.time()
         with self.lock:
+            if client_ip in self.whitelist:
+                return False, 0, 0
+
             # Expire old blocks
             expired_ips = [ip for ip, until in self.blocked.items() if until <= now]
             for ip in expired_ips:
@@ -94,8 +249,18 @@ class LocalTargetGuard:
             count = len(bucket)
 
             if count > self.threshold:
-                self.blocked[client_ip] = now + self.block_sec
+                is_auto = (self.closed_loop_mode == "AUTO")
+                action_taken = "DETECTED_AWAITING_ADMIN"
+                alert_status = "DETECTED"
+                if is_auto:
+                    self.blocked[client_ip] = now + self.block_sec
+                    action_taken = self.firewall.block_ip(client_ip, "L7 Rate Burst") if self.firewall else "BLOCKED_LOCAL_GUARD"
+                    alert_status = "SELF_HEALED"
+
+                if not self.attack_active:
+                    self.attack_started_at = now
                 self.attack_active = True
+
                 last_sent = self.last_alert_at.get(client_ip, 0)
                 if now - last_sent >= 10:
                     self.last_alert_at[client_ip] = now
@@ -104,9 +269,9 @@ class LocalTargetGuard:
                         "incident_id": f"NODE-{int(now * 1000) % 1000000:06d}",
                         "attack_type": "Layer 7 HTTP Request Flood (Remote Node Guard)",
                         "mitigation_level": 3,
-                        "status": "SELF_HEALED",
-                        "mttm_ms": 12,
-                        "playbook": "local_agent_guard",
+                        "status": alert_status,
+                        "mttm_ms": 12 if is_auto else 0,
+                        "playbook": f"mape_k_{self.closed_loop_mode.lower()}",
                         "detected_at": int(now * 1000),
                         "attackers": [{
                             "ip": client_ip,
@@ -116,10 +281,10 @@ class LocalTargetGuard:
                             "device_os": os_name,
                             "device_type": dev_type,
                             "target_port": self.target_port,
-                            "action_taken": "BLOCKED_LOCAL_GUARD"
+                            "action_taken": action_taken
                         }]
                     })
-                return True, count, self.block_sec
+                return is_auto, count, (self.block_sec if is_auto else 0)
 
             return False, count, 0
 
@@ -195,12 +360,18 @@ def start_local_target_server(port: int, guard: LocalTargetGuard):
 
 
 class ServerPulseAgent:
-    def __init__(self, server_url: str, token: str, interval: int = 3, target_port: int = 8080):
+    def __init__(self, server_url: str, token: str, interval: int = 3, target_port: int = 8080, ports_csv: str = "80,443,8080", firewall_mode: str = "sandbox"):
         self.server_url = server_url.rstrip("/")
         self.token = token
         self.interval = interval
         self.target_port = target_port
-        self.guard = LocalTargetGuard(target_port=target_port) if target_port > 0 else None
+        self.protected_ports = [int(p.strip()) for p in ports_csv.split(",") if p.strip().isdigit()] or [80, 443, 8080]
+        self.firewall = FirewallDriver(mode=firewall_mode)
+        self.guard = LocalTargetGuard(target_port=target_port, firewall=self.firewall) if target_port > 0 else None
+        self.closed_loop_mode = "AUTO"
+        self.syn_burst_threshold = 15
+        self.rate_limit_per_10s = 20
+        self.private_ip = detect_private_ip()
         self.last_net_io = None
         self.last_net_time = None
         self.last_proc_cpu = None
@@ -208,6 +379,27 @@ class ServerPulseAgent:
         self.last_proc_time = None
         self.last_netdata_alert_key = ""
         self.last_netdata_alert_ts = 0.0
+        self.last_syn_alert_ts = 0.0
+
+    def apply_synced_policy(self, policy: dict):
+        if not isinstance(policy, dict) or not policy:
+            return
+        mode = str(policy.get("closed_loop_mode", self.closed_loop_mode)).upper()
+        if mode in ("AUTO", "MANUAL", "MONITOR_ONLY"):
+            self.closed_loop_mode = mode
+        if policy.get("rate_limit_per_10s"):
+            self.rate_limit_per_10s = max(5, int(policy["rate_limit_per_10s"]))
+        if policy.get("syn_burst_threshold"):
+            self.syn_burst_threshold = max(5, int(policy["syn_burst_threshold"]))
+        if isinstance(policy.get("protected_ports"), list) and policy["protected_ports"]:
+            self.protected_ports = [int(p) for p in policy["protected_ports"] if str(p).isdigit()]
+        self.firewall.update_policy(
+            mode=policy.get("firewall_mode"),
+            block_ttl_sec=policy.get("block_ttl_sec"),
+            whitelist_ips=policy.get("whitelist_ips")
+        )
+        if self.guard:
+            self.guard.sync_policy(policy)
 
     def get_system_info(self):
         info = {
@@ -217,7 +409,11 @@ class ServerPulseAgent:
             "arch": platform.machine(),
             "hostname": platform.node(),
             "python_version": platform.python_version(),
+            "private_ip": self.private_ip,
             "target_port": self.target_port,
+            "protected_ports": self.protected_ports,
+            "closed_loop_mode": self.closed_loop_mode,
+            "firewall_mode": self.firewall.mode,
         }
         if psutil:
             info["cpus"] = psutil.cpu_count(logical=True)
@@ -348,6 +544,7 @@ class ServerPulseAgent:
 
         return {
             "timestamp": int(now * 1000),
+            "private_ip": self.private_ip,
             "cpu_percent": cpu_percent,
             "memory_percent": mem_percent,
             "memory_used_gb": mem_used_gb,
@@ -441,6 +638,54 @@ class ServerPulseAgent:
         except Exception:
             pass
 
+    def check_linux_syn_sockets(self):
+        """MAPE-K L4 Sensor: Inspect /proc/net/tcp for SYN_RECV bursts against protected production ports."""
+        if platform.system() != "Linux" or not os.path.exists("/proc/net/tcp"):
+            return
+        try:
+            syn_counts: dict[str, int] = {}
+            target_hex_ports = {f"{p:04X}" for p in self.protected_ports}
+            with open("/proc/net/tcp", "r", encoding="utf-8") as f:
+                for line in f.readlines()[1:]:
+                    cols = line.split()
+                    if len(cols) < 4 or cols[3] != "03":  # 03 = TCP_SYN_RECV
+                        continue
+                    local_port_hex = cols[1].split(":")[1].upper()
+                    if target_hex_ports and local_port_hex not in target_hex_ports:
+                        continue
+                    rem_hex = cols[2].split(":")[0]
+                    if len(rem_hex) == 8:
+                        b = bytes.fromhex(rem_hex)
+                        ip = ".".join(str(x) for x in reversed(b))
+                        if not self.firewall.is_whitelisted(ip):
+                            syn_counts[ip] = syn_counts.get(ip, 0) + 1
+
+            now = time.time()
+            burst_ips = [(ip, c) for ip, c in syn_counts.items() if c >= self.syn_burst_threshold]
+            if burst_ips and now - self.last_syn_alert_ts >= 15:
+                self.last_syn_alert_ts = now
+                is_auto = (self.closed_loop_mode == "AUTO")
+                attackers = []
+                for ip, c in sorted(burst_ips, key=lambda x: x[1], reverse=True)[:5]:
+                    action = self.firewall.block_ip(ip, "L4 SYN_RECV Flood") if is_auto else "DETECTED_AWAITING_ADMIN"
+                    attackers.append({
+                        "ip": ip, "request_count": c, "user_agent": "Raw TCP SYN Probe",
+                        "device_os": "Linux / Botnet", "device_type": "botnet",
+                        "target_port": self.protected_ports[0], "attack_vector": "Layer 4 TCP SYN Flood",
+                        "action_taken": action
+                    })
+                self._hub_request("/api/node/alert", {
+                    "attack_type": "Layer 4 TCP SYN Flood",
+                    "mitigation_level": 2,
+                    "status": "SELF_HEALED" if is_auto else "DETECTED",
+                    "playbook": f"l4_syn_{self.closed_loop_mode.lower()}",
+                    "attackers": attackers,
+                    "mttm_ms": 18 if is_auto else 0
+                })
+                print(f"[MAPE-K L4] SYN Flood dari {attackers[0]['ip']} ({attackers[0]['request_count']} SYN_RECV) -> Mode {self.closed_loop_mode}")
+        except Exception:
+            pass
+
     def poll_remote_commands(self):
         try:
             code, data = self._hub_request("/api/node/commands", None, method="GET")
@@ -478,12 +723,13 @@ class ServerPulseAgent:
             start_local_target_server(self.target_port, self.guard)
 
         print("==================================================")
-        print("  ServerPulse Remote Agent + Local Guard Active")
-        print(f"  Central Hub : {self.server_url}")
-        print(f"  Host Node   : {platform.node()} ({platform.system()})")
+        print("  ServerPulse Enterprise MAPE-K Remote Agent")
+        print(f"  Central Hub     : {self.server_url}")
+        print(f"  Host / LAN IP   : {platform.node()} ({self.private_ip})")
+        print(f"  Protected Ports : {','.join(str(p) for p in self.protected_ports)} | Firewall: {self.firewall.mode}")
         if self.target_port > 0:
-            print(f"  Target Port : http://0.0.0.0:{self.target_port} (Rate Guard Active)")
-        print(f"  Interval    : {self.interval}s")
+            print(f"  Built-in Target : http://0.0.0.0:{self.target_port} (Rate Guard Active)")
+        print(f"  Interval        : {self.interval}s")
         print("==================================================")
 
         if psutil:
@@ -493,16 +739,24 @@ class ServerPulseAgent:
         while True:
             try:
                 metrics = self.collect_metrics()
-                status_code, _ = self._hub_request("/api/metrics", metrics, method="POST")
+                status_code, hub_resp = self._hub_request("/api/metrics", metrics, method="POST")
                 if status_code == 200:
                     consecutive_failures = 0
-                    print(f"[{time.strftime('%H:%M:%S')}] Telemetri -> Hub OK | CPU: {metrics['cpu_percent']}% | RAM: {metrics['memory_percent']}% | Net RX: {metrics['net_rx_kb']} KB/s")
+                    if isinstance(hub_resp, dict) and hub_resp.get("policy"):
+                        self.apply_synced_policy(hub_resp["policy"])
+                    print(f"[{time.strftime('%H:%M:%S')}] Hub OK ({self.closed_loop_mode}) | CPU: {metrics['cpu_percent']}% | RAM: {metrics['memory_percent']}% | Net RX: {metrics['net_rx_kb']} KB/s")
                 elif status_code == 401:
                     print("[ERROR] Token autentikasi ditolak (401 Unauthorized). Periksa Server Token Anda.")
                     time.sleep(10)
                     continue
                 else:
                     print(f"[WARN] Hub merespons status {status_code}")
+
+                # Reconcile TTL firewall bans for autonomous Self-Restoration
+                expired_bans = self.firewall.reconcile_ttl()
+                if expired_bans and (not self.guard or not self.guard.attack_active):
+                    self._hub_request("/api/node/alert", {"status": "NORMAL", "mitigation_level": 0}, method="POST")
+                    print(f"[SELF-HEAL] TTL firewall selesai untuk {len(expired_bans)} IP -> Node kembali NORMAL.")
 
                 # Forward any locally detected attacks from built-in HTTP target guard
                 if self.guard:
@@ -513,6 +767,7 @@ class ServerPulseAgent:
                         self._hub_request("/api/node/alert", {"status": "NORMAL", "mitigation_level": 0}, method="POST")
                         print("[RECOVERY -> HUB] Kondisi node kembali NORMAL.")
 
+                self.check_linux_syn_sockets()
                 self.check_local_netdata_alarms()
                 self.poll_remote_commands()
             except Exception as e:
@@ -528,11 +783,13 @@ if __name__ == "__main__":
     parser.add_argument("--token", default=os.getenv("SERVER_TOKEN", ""), help="Secret server token")
     parser.add_argument("--interval", type=int, default=3, help="Polling interval in seconds")
     parser.add_argument("--target-port", type=int, default=8080, help="Built-in HTTP target port with DDoS guard (0 to disable)")
+    parser.add_argument("--ports", default=os.getenv("PROTECTED_PORTS", "80,443,8080"), help="Comma-separated production ports to guard")
+    parser.add_argument("--firewall-mode", default=os.getenv("FIREWALL_MODE", "sandbox"), choices=["sandbox", "auto", "iptables", "ufw", "netsh"], help="Mitigation driver mode")
     args = parser.parse_args()
 
     if not args.token:
         print("[ERROR] Token wajib disertakan. Jalankan: python3 agent.py --server https://tugas-akhir-113.netlify.app --token <TOKEN>")
         sys.exit(1)
 
-    agent = ServerPulseAgent(args.server, args.token, args.interval, args.target_port)
+    agent = ServerPulseAgent(args.server, args.token, args.interval, args.target_port, args.ports, args.firewall_mode)
     agent.run()
