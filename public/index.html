@@ -1445,8 +1445,9 @@
         <div id="termux-targets-preview" class="space-y-1.5 text-xs font-mono max-h-48 overflow-y-auto"></div>
       </div>
 
-      <div class="text-[11px] text-slate-400 bg-slate-900/60 border border-slate-800 rounded-xl p-3">
-        💡 <strong>Tips Demo:</strong> Untuk menguji tepat 4 server milik sendiri di Termux, Anda bisa mengubah target probe eksternal (atau menambah node baru) ke instansi server/port lokal Anda. Skrip otomatis mencatat IP HP Android &amp; memicu HTTP 429 Self-Healing.
+      <div class="text-[11px] text-slate-400 bg-slate-900/60 border border-slate-800 rounded-xl p-3 space-y-1.5">
+        <div>💡 <strong>Tips Demo:</strong> Untuk menguji tepat 4 server milik sendiri di Termux, Anda bisa mengubah target probe eksternal (atau menambah node baru) ke instansi server/port lokal Anda. Skrip otomatis mencatat IP HP Android &amp; memicu HTTP 429 Self-Healing.</div>
+        <div class="text-amber-300/90">🔧 <strong>Jika Termux mengalami <code>curl: (28) timeout</code> di Wi-Fi:</strong> Windows Firewall pada Wi-Fi profil <em>Public</em> memblokir port masuk. Jalankan <code>setup-firewall.ps1</code> (<em>Run as Administrator</em>) untuk membuka port <code>80, 3000, 8080</code>, atau gunakan jalur <strong>Tailscale</strong> di atas.</div>
       </div>
     </div>
   </div>
