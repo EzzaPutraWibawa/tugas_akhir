@@ -25,7 +25,8 @@ let state = {
     netdataNet: null,
     deviceDistribution: null,
     hourlyAttacks: null,
-    fleetInspectPerf: null
+    fleetInspectPerf: null,
+    fleetPie: null
   }
 };
 
@@ -343,10 +344,10 @@ function switchTab(tabId) {
     const container = document.getElementById(`tab-${t}`);
     if (!btn || !container) return;
     if (t === tabId) {
-      btn.className = 'px-4 py-2 rounded-xl text-sm font-semibold bg-cyan-600/20 text-cyan-300 border border-cyan-500/30 flex items-center gap-2 transition whitespace-nowrap shadow-sm';
+      btn.className = 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-[#ECEFFE] text-[#4348B5] flex items-center gap-2 transition whitespace-nowrap';
       container.classList.remove('hidden');
     } else {
-      btn.className = 'px-4 py-2 rounded-xl text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 flex items-center gap-2 transition whitespace-nowrap';
+      btn.className = 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-2 transition whitespace-nowrap';
       container.classList.add('hidden');
     }
   });
@@ -404,31 +405,31 @@ function renderFleetCards(servers) {
     const ram = Number(m.memory_percent || 0).toFixed(1);
     const rx = Number(m.net_rx_kb || 0).toFixed(1);
 
-    let borderClass = 'border-slate-800 bg-slate-900/50 hover:border-slate-700';
+    let borderClass = 'border-[#E5E9F2] bg-white hover:border-indigo-300 shadow-sm';
     if (s.is_under_attack) {
-      borderClass = 'border-rose-500/80 bg-rose-950/25 shadow-lg shadow-rose-900/20';
+      borderClass = 'border-rose-400 bg-rose-50/70 shadow-md';
     } else if (isSelected) {
-      borderClass = 'border-cyan-500 bg-cyan-950/25 shadow-lg shadow-cyan-900/20';
+      borderClass = 'border-indigo-500 bg-indigo-50/40 ring-2 ring-indigo-100 shadow-md';
     }
 
     const statusDot = s.status === 'online'
-      ? '<span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span> <span class="text-emerald-400">ONLINE</span>'
+      ? '<span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span> <span class="text-emerald-700 font-semibold">ONLINE</span>'
       : s.status === 'degraded'
-        ? '<span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span> <span class="text-amber-400">DEGRADED</span>'
-        : '<span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span> <span class="text-slate-400">OFFLINE</span>';
+        ? '<span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span> <span class="text-amber-700 font-semibold">DEGRADED</span>'
+        : '<span class="w-2 h-2 rounded-full bg-slate-400 inline-block"></span> <span class="text-slate-500">OFFLINE</span>';
 
     const attackPill = s.is_under_attack
-      ? `<span class="px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold animate-pulse">🚨 DISERANG (LVL ${s.defense_level || 1})</span>`
-      : `<span class="px-2 py-0.5 rounded-md bg-emerald-950/50 text-emerald-400 border border-emerald-800/40 text-[10px] font-mono">AMAN</span>`;
+      ? `<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 border border-rose-300 text-[10px] font-bold animate-pulse">🚨 DISERANG (LVL ${s.defense_level || 1})</span>`
+      : `<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-mono font-semibold">AMAN</span>`;
 
     const installBtn = s.token
-      ? `<button onclick="event.stopPropagation(); showServerInstallCommands('${safeHtml(s.id)}')" title="Lihat perintah install agent" class="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700"><i class="fa-solid fa-terminal"></i></button>`
+      ? `<button onclick="event.stopPropagation(); showServerInstallCommands('${safeHtml(s.id)}')" title="Lihat perintah install agent" class="text-[11px] px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-indigo-700 border border-slate-200"><i class="fa-solid fa-terminal"></i></button>`
       : '';
 
-    const inspectBtn = `<button onclick="event.stopPropagation(); inspectRemoteServer('${safeHtml(s.id)}')" title="Cek kinerja & detail lengkap server" class="text-[11px] px-2 py-1 rounded-lg bg-emerald-950/60 hover:bg-emerald-800/70 text-emerald-300 border border-emerald-700/60 flex items-center gap-1"><i class="fa-solid fa-magnifying-glass-chart"></i><span>Cek</span></button>`;
+    const inspectBtn = `<button onclick="event.stopPropagation(); inspectRemoteServer('${safeHtml(s.id)}')" title="Cek kinerja & detail lengkap server" class="text-[11px] px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 flex items-center gap-1 font-semibold"><i class="fa-solid fa-magnifying-glass-chart"></i><span>Cek</span></button>`;
 
     const deleteBtn = (s.id !== 'local-host')
-      ? `<button onclick="deleteManagedServer('${safeHtml(s.id)}', event)" title="Hapus server" class="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-300 border border-slate-700"><i class="fa-solid fa-trash-can"></i></button>`
+      ? `<button onclick="deleteManagedServer('${safeHtml(s.id)}', event)" title="Hapus server" class="text-[11px] px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-700 border border-slate-200"><i class="fa-solid fa-trash-can"></i></button>`
       : '';
 
     const ipSummary = s.public_ip || s.private_ip
@@ -436,27 +437,27 @@ function renderFleetCards(servers) {
       : (s.target || s.type);
 
     return `
-      <div onclick="onGlobalNodeChange('${safeHtml(s.id)}')" class="cursor-pointer rounded-2xl p-4 border transition ${borderClass} flex flex-col justify-between gap-3">
+      <div onclick="onGlobalNodeChange('${safeHtml(s.id)}')" class="cursor-pointer rounded-xl p-4 border transition ${borderClass} flex flex-col justify-between gap-3">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
-            <div class="text-[10px] font-semibold text-cyan-400/90 uppercase tracking-wider truncate">${safeHtml(s.company_name || 'Internal Infrastructure')}</div>
-            <div class="text-sm font-bold text-white truncate">${safeHtml(s.name)}</div>
-            <div class="text-[11px] text-slate-400 font-mono truncate">${safeHtml(ipSummary)}</div>
+            <div class="text-[10px] font-bold text-indigo-600 uppercase tracking-wider truncate">${safeHtml(s.company_name || 'Internal Infrastructure')}</div>
+            <div class="text-sm font-bold text-slate-800 truncate">${safeHtml(s.name)}</div>
+            <div class="text-[11px] text-slate-500 font-mono truncate">${safeHtml(ipSummary)}</div>
           </div>
           ${attackPill}
         </div>
-        <div class="grid grid-cols-3 gap-2 text-center bg-slate-950/60 rounded-xl p-2 border border-slate-800/70">
+        <div class="grid grid-cols-3 gap-2 text-center bg-slate-50 rounded-lg p-2 border border-slate-200/80">
           <div>
             <div class="text-[10px] text-slate-500">CPU</div>
-            <div class="text-xs font-bold font-mono text-white">${cpu}%</div>
+            <div class="text-xs font-bold font-mono text-slate-800">${cpu}%</div>
           </div>
           <div>
             <div class="text-[10px] text-slate-500">RAM</div>
-            <div class="text-xs font-bold font-mono text-cyan-300">${ram}%</div>
+            <div class="text-xs font-bold font-mono text-indigo-700">${ram}%</div>
           </div>
           <div>
             <div class="text-[10px] text-slate-500">NET RX</div>
-            <div class="text-xs font-bold font-mono text-emerald-300">${rx}</div>
+            <div class="text-xs font-bold font-mono text-emerald-700">${rx}</div>
           </div>
         </div>
         <div class="flex items-center justify-between pt-0.5">
@@ -466,6 +467,107 @@ function renderFleetCards(servers) {
       </div>
     `;
   }).join('');
+
+  renderOverviewBentoWidgets(servers);
+}
+
+function renderOverviewBentoWidgets(servers) {
+  const list = servers || [];
+  const total = list.length;
+  const online = list.filter(s => s.status === 'online').length;
+  const attacked = list.filter(s => s.is_under_attack).length;
+  const healthPct = total > 0 ? Math.max(0, Math.min(100, Math.round((online / total) * 100))) : 100;
+
+  // 1. Update Circular Donut Progress Ring (Air Quality aesthetic)
+  const scoreEl = document.getElementById('overview-health-score');
+  const ringEl = document.getElementById('overview-health-ring');
+  const subEl = document.getElementById('overview-health-sub');
+  if (scoreEl) {
+    scoreEl.textContent = `${healthPct}%`;
+    scoreEl.className = attacked > 0
+      ? 'text-2xl font-extrabold text-rose-600 leading-tight'
+      : 'text-2xl font-extrabold text-indigo-600 leading-tight';
+  }
+  if (ringEl) {
+    const circ = 94.25;
+    ringEl.style.strokeDashoffset = String(circ - (circ * healthPct) / 100);
+    ringEl.setAttribute('stroke', attacked > 0 ? '#E11D48' : '#5C6BC0');
+  }
+  if (subEl) {
+    subEl.textContent = attacked > 0
+      ? `${attacked} node diserang`
+      : `${online}/${total} node online`;
+  }
+
+  // 2. Monochrome Indigo Pie Chart ("Fleet Load Share by Server")
+  const indigoPalette = ['#9FA8DA', '#7986CB', '#5C6BC0', '#3F51B5', '#303F9F', '#1A237E'];
+  const nodeSlices = list.slice(0, 6).map((s, idx) => {
+    const m = s.latest_metrics || {};
+    const weight = Math.max(1, Math.round((Number(m.cpu_percent || 0) + Number(m.memory_percent || 0) * 0.25 + (s.is_under_attack ? 35 : 0)) * 10) / 10);
+    return {
+      name: s.name,
+      value: weight,
+      cpu: Number(m.cpu_percent || 0).toFixed(1),
+      color: s.is_under_attack ? '#E11D48' : indigoPalette[idx % indigoPalette.length],
+      attacked: s.is_under_attack
+    };
+  });
+
+  if (state.charts.fleetPie && nodeSlices.length > 0) {
+    state.charts.fleetPie.data.labels = nodeSlices.map(n => n.name);
+    state.charts.fleetPie.data.datasets[0].data = nodeSlices.map(n => n.value);
+    state.charts.fleetPie.data.datasets[0].backgroundColor = nodeSlices.map(n => n.color);
+    state.charts.fleetPie.update();
+  }
+
+  const pieLegendEl = document.getElementById('fleet-pie-legend');
+  if (pieLegendEl) {
+    pieLegendEl.innerHTML = nodeSlices.map(n => `
+      <div class="flex items-center justify-between gap-2 text-[11px]">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${n.color}"></span>
+          <span class="truncate text-slate-700 font-sans">${safeHtml(n.name)}</span>
+        </div>
+        <span class="font-bold ${n.attacked ? 'text-rose-600' : 'text-slate-800'} shrink-0">${n.cpu}%</span>
+      </div>
+    `).join('') || '<div class="text-slate-400">Belum ada data.</div>';
+  }
+
+  // 3. Horizontal Ranked Indigo Gradient Bars ("Resource Usage by Node")
+  const barsEl = document.getElementById('overview-device-bars');
+  if (barsEl) {
+    const ranked = [...list].map(s => {
+      const m = s.latest_metrics || {};
+      const metricScore = Number(m.cpu_percent || 0) > 0 ? Number(m.cpu_percent) : Number(m.memory_percent || 0);
+      return {
+        id: s.id,
+        name: s.name,
+        company: s.company_name || 'Internal',
+        val: Math.round(metricScore * 10) / 10,
+        rx: Math.round(Number(m.net_rx_kb || 0) * 10) / 10,
+        attacked: s.is_under_attack
+      };
+    }).sort((a, b) => b.val - a.val).slice(0, 7);
+
+    const maxVal = Math.max(10, ...ranked.map(r => r.val));
+    const barShades = ['#1E1B4B', '#312E81', '#3730A3', '#4338CA', '#4F46E5', '#6366F1', '#818CF8'];
+    barsEl.innerHTML = ranked.map((r, i) => {
+      const widthPct = Math.max(18, Math.round((r.val / maxVal) * 100));
+      const bgColor = r.attacked ? '#E11D48' : barShades[i % barShades.length];
+      return `
+        <div onclick="inspectRemoteServer('${safeHtml(r.id)}')" class="cursor-pointer group">
+          <div class="flex items-center gap-2">
+            <div class="flex-1 bg-slate-100 rounded-md h-6 overflow-hidden relative">
+              <div class="h-full rounded-md flex items-center justify-end pr-2.5 text-[11px] font-medium text-white transition-all duration-300 group-hover:opacity-90" style="width:${widthPct}%; background:${bgColor}">
+                <span class="truncate">${safeHtml(r.name)}</span>
+              </div>
+            </div>
+            <span class="text-[11px] font-mono font-bold text-slate-700 w-12 text-right">${r.val}%</span>
+          </div>
+        </div>
+      `;
+    }).join('') || '<div class="text-xs text-slate-400">Tidak ada node aktif.</div>';
+  }
 }
 
 async function populateGlobalNodeSelector() {
@@ -567,13 +669,13 @@ function renderFleetDashboard(serversInput = null) {
   const matrixEl = document.getElementById('fleet-company-matrix');
   if (matrixEl) {
     const pills = [
-      `<button onclick="setFleetCompanyFilter('all')" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${state.fleetCompanyFilter === 'all' ? 'bg-cyan-600 text-white border-cyan-500' : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'}">🏢 Semua Perusahaan (${servers.length})</button>`
+      `<button onclick="setFleetCompanyFilter('all')" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${state.fleetCompanyFilter === 'all' ? 'bg-[#4F46E5] text-white border-[#4F46E5]' : 'bg-white text-slate-600 border-[#E5E9F2] hover:bg-slate-50'}">🏢 Semua Perusahaan (${servers.length})</button>`
     ];
     companyMap.forEach(c => {
       const active = state.fleetCompanyFilter === c.name;
       const pillStyle = c.attacked > 0
-        ? (active ? 'bg-rose-600 text-white border-rose-500' : 'bg-rose-950/50 text-rose-200 border-rose-700/70')
-        : (active ? 'bg-cyan-600 text-white border-cyan-500' : 'bg-slate-900/90 text-slate-300 border-slate-800 hover:border-slate-700');
+        ? (active ? 'bg-rose-600 text-white border-rose-500' : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100')
+        : (active ? 'bg-[#4F46E5] text-white border-[#4F46E5]' : 'bg-white text-slate-600 border-[#E5E9F2] hover:bg-slate-50');
       const statusText = c.attacked > 0 ? `${c.attacked} DISERANG` : `${c.online}/${c.total} Online`;
       pills.push(`<button onclick="setFleetCompanyFilter('${safeHtml(c.name)}')" class="px-3 py-1.5 rounded-xl text-xs font-mono border transition ${pillStyle}">${safeHtml(c.name)} • ${statusText}</button>`);
     });
@@ -644,35 +746,35 @@ function renderFleetDashboard(serversInput = null) {
       : '';
 
     return `
-      <tr class="hover:bg-slate-900/60 transition ${s.is_under_attack ? 'bg-rose-950/15' : ''}">
+      <tr class="hover:bg-slate-50 transition ${s.is_under_attack ? 'bg-rose-50/70' : ''}">
         <td class="py-3 px-3">
-          <div class="text-[10px] font-bold text-cyan-400 uppercase tracking-wide">${safeHtml(compName)} <span class="text-slate-500">(${safeHtml(s.environment || 'prod')})</span></div>
-          <div class="font-bold text-white">${safeHtml(s.name)}</div>
-          <div class="text-[11px] font-mono text-slate-400">${safeHtml(s.id)} ${s.tags ? `• <span class="text-cyan-400/80">${safeHtml(s.tags)}</span>` : ''}</div>
+          <div class="text-[10px] font-bold text-indigo-600 uppercase tracking-wide">${safeHtml(compName)} <span class="text-slate-400">(${safeHtml(s.environment || 'prod')})</span></div>
+          <div class="font-bold text-slate-800">${safeHtml(s.name)}</div>
+          <div class="text-[11px] font-mono text-slate-500">${safeHtml(s.id)} ${s.tags ? `• <span class="text-indigo-600">${safeHtml(s.tags)}</span>` : ''}</div>
         </td>
         <td class="py-3 px-3 font-mono text-[11px]">
-          <div class="text-emerald-300">Pub: ${safeHtml(pubIp)}</div>
-          <div class="text-slate-400">LAN: ${safeHtml(lanIp)} • ${safeHtml(osLabel)}</div>
+          <div class="text-emerald-700 font-semibold">Pub: ${safeHtml(pubIp)}</div>
+          <div class="text-slate-500">LAN: ${safeHtml(lanIp)} • ${safeHtml(osLabel)}</div>
         </td>
         <td class="py-3 px-3">
           <div class="flex items-center gap-1 flex-wrap">${statusBadge} ${clBadge}</div>
           <div class="text-[10px] font-mono text-slate-500 mt-1">Uptime: ${uptimeVal} | HB: ${hbText}</div>
         </td>
         <td class="py-3 px-3 font-mono text-[11px]">
-          <div class="text-cyan-300">CPU: <strong>${cpu}%</strong> | RAM: <strong>${ram}%</strong></div>
-          <div class="text-slate-400">Disk: ${disk}% | Latency: ${Number(m.response_time_ms || 0)}ms</div>
+          <div class="text-indigo-700">CPU: <strong>${cpu}%</strong> | RAM: <strong>${ram}%</strong></div>
+          <div class="text-slate-500">Disk: ${disk}% | Latency: ${Number(m.response_time_ms || 0)}ms</div>
         </td>
         <td class="py-3 px-3 font-mono text-[11px]">
-          <div class="text-emerald-400">RX: ${rx} KB/s</div>
-          <div class="text-blue-400">TX: ${tx} KB/s</div>
+          <div class="text-emerald-700">RX: ${rx} KB/s</div>
+          <div class="text-indigo-600">TX: ${tx} KB/s</div>
         </td>
         <td class="py-3 px-3">${secBadge}</td>
         <td class="py-3 px-3 text-right">
           <div class="inline-flex items-center gap-1.5">
-            <button onclick="inspectRemoteServer('${safeHtml(s.id)}')" class="px-2.5 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 border border-cyan-500/30 font-semibold flex items-center gap-1 transition">
+            <button onclick="inspectRemoteServer('${safeHtml(s.id)}')" class="px-2.5 py-1.5 rounded-lg bg-[#ECEFFE] hover:bg-indigo-100 text-[#4348B5] border border-indigo-200 font-semibold flex items-center gap-1 transition">
               <i class="fa-solid fa-magnifying-glass-chart"></i> <span>Cek Kinerja</span>
             </button>
-            <button onclick="switchTab('overview'); onGlobalNodeChange('${safeHtml(s.id)}')" title="Buka Grafik Netdata Node Ini" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+            <button onclick="switchTab('overview'); onGlobalNodeChange('${safeHtml(s.id)}')" title="Buka Grafik Netdata Node Ini" class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200">
               <i class="fa-solid fa-gauge-high"></i>
             </button>
             ${installBtn}${deleteBtn}
@@ -714,8 +816,8 @@ function setFleetFilter(status) {
     const b = document.getElementById(`flt-btn-${k}`);
     if (!b) return;
     b.className = k === status
-      ? 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-600 text-white'
-      : 'px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900 text-slate-300 border border-slate-800 hover:text-white';
+      ? 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#4F46E5] text-white border border-[#4F46E5]'
+      : 'px-3 py-1.5 rounded-xl text-xs font-medium bg-white text-slate-600 border border-[#E5E9F2] hover:bg-slate-50';
   });
   renderFleetDashboard();
 }
@@ -1323,9 +1425,9 @@ function switchTimeRange(seconds) {
     const btn = document.getElementById(`btn-range-${Math.abs(r)}`);
     if (btn) {
       if (r === seconds) {
-        btn.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-600 text-white shadow-lg shadow-cyan-600/30 transition';
+        btn.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#4F46E5] text-white transition';
       } else {
-        btn.className = 'px-3 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white transition';
+        btn.className = 'px-2.5 py-1 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 transition';
       }
     }
   });
@@ -1381,14 +1483,14 @@ function updateModeUI(mode) {
   const bannerPill = document.getElementById('banner-mode-pill');
 
   if (mode === 'auto') {
-    btn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition border bg-emerald-950/60 border-emerald-600/40 text-emerald-300 hover:bg-emerald-900/60 active:scale-95 shadow-sm';
+    btn.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition border bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100 shadow-sm';
     textState.textContent = 'CLOSED-LOOP OTOMATIS';
-    bannerPill.className = 'text-xs font-mono px-2.5 py-0.5 bg-emerald-950 text-emerald-300 border border-emerald-800 rounded-full';
+    bannerPill.className = 'text-xs font-mono px-2.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full';
     bannerPill.textContent = 'Mode: OTOMATIS';
   } else {
-    btn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition border bg-amber-950/60 border-amber-600/40 text-amber-300 hover:bg-amber-900/60 active:scale-95 shadow-sm';
+    btn.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition border bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100 shadow-sm';
     textState.textContent = 'MANUAL OVERRIDE';
-    bannerPill.className = 'text-xs font-mono px-2.5 py-0.5 bg-amber-950 text-amber-300 border border-amber-800 rounded-full';
+    bannerPill.className = 'text-xs font-mono px-2.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-full';
     bannerPill.textContent = 'Mode: MANUAL OVERRIDE';
   }
 }
@@ -1834,12 +1936,12 @@ async function testNotificationAlert() {
 // CHART.JS INITIALIZATION & UPDATES
 // -------------------------------------------------------------------
 function initThemeCharts() {
-  Chart.defaults.color = '#94a3b8';
-  Chart.defaults.font.family = "'JetBrains Mono', monospace";
+  Chart.defaults.color = '#64748b';
+  Chart.defaults.font.family = "'Inter', sans-serif";
   Chart.defaults.font.size = 11;
-  Chart.defaults.borderColor = 'rgba(30, 41, 59, 0.4)';
+  Chart.defaults.borderColor = '#e2e8f0';
 
-  // 1. Netdata CPU Chart
+  // 1. Netdata CPU Chart (ThingsBoard clean dual/multi sharp line style)
   const ctxNdCpu = document.getElementById('chart-netdata-cpu').getContext('2d');
   state.charts.netdataCpu = new Chart(ctxNdCpu, {
     type: 'line',
@@ -1849,31 +1951,33 @@ function initThemeCharts() {
         {
           label: 'User Space (%)',
           data: [],
-          borderColor: '#06b6d4',
-          backgroundColor: 'rgba(6, 182, 212, 0.1)',
+          borderColor: '#5c6bc0',
+          backgroundColor: 'rgba(92, 107, 192, 0.08)',
           fill: true,
-          tension: 0.35,
+          tension: 0.15,
           borderWidth: 2,
-          pointRadius: 0
+          pointRadius: 2,
+          pointBackgroundColor: '#5c6bc0'
         },
         {
           label: 'System Kernel (%)',
           data: [],
-          borderColor: '#3b82f6',
-          backgroundColor: 'rgba(59, 130, 246, 0.05)',
-          fill: true,
-          tension: 0.35,
-          borderWidth: 2,
-          pointRadius: 0
+          borderColor: '#334155',
+          backgroundColor: 'rgba(51, 65, 85, 0.04)',
+          fill: false,
+          tension: 0.15,
+          borderWidth: 1.8,
+          pointRadius: 1.5,
+          pointBackgroundColor: '#334155'
         },
         {
-          label: 'SoftIRQ (DDoS Traffic) (%)',
+          label: 'SoftIRQ (Traffic) (%)',
           data: [],
-          borderColor: '#f43f5e',
-          backgroundColor: 'rgba(244, 63, 94, 0.15)',
-          fill: true,
-          tension: 0.35,
-          borderWidth: 2,
+          borderColor: '#e11d48',
+          backgroundColor: 'rgba(225, 29, 72, 0.08)',
+          fill: false,
+          tension: 0.15,
+          borderWidth: 1.8,
           pointRadius: 0
         }
       ]
@@ -1882,11 +1986,11 @@ function initThemeCharts() {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: { position: 'top', labels: { boxWidth: 12, color: '#cbd5e1' } },
+        legend: { position: 'bottom', labels: { boxWidth: 12, color: '#475569' } },
         tooltip: { mode: 'index', intersect: false }
       },
       scales: {
-        y: { beginAtZero: true, max: 100, grid: { color: 'rgba(30, 41, 59, 0.5)' } },
+        y: { beginAtZero: true, max: 100, grid: { color: '#e2e8f0', borderDash: [4, 4] } },
         x: { grid: { display: false } }
       }
     }
@@ -1900,24 +2004,24 @@ function initThemeCharts() {
       labels: [],
       datasets: [
         {
-          label: 'Inbound / RX (KB/s)',
+          label: 'Inbound RX (KB/s)',
           data: [],
-          borderColor: '#10b981',
-          backgroundColor: 'rgba(16, 185, 129, 0.15)',
+          borderColor: '#4f46e5',
+          backgroundColor: 'rgba(79, 70, 229, 0.08)',
           fill: true,
-          tension: 0.35,
+          tension: 0.15,
           borderWidth: 2,
-          pointRadius: 0
+          pointRadius: 1.5
         },
         {
-          label: 'Outbound / TX (KB/s)',
+          label: 'Outbound TX (KB/s)',
           data: [],
-          borderColor: '#8b5cf6',
-          backgroundColor: 'rgba(139, 92, 246, 0.05)',
-          fill: true,
-          tension: 0.35,
-          borderWidth: 2,
-          pointRadius: 0
+          borderColor: '#059669',
+          backgroundColor: 'rgba(5, 150, 105, 0.05)',
+          fill: false,
+          tension: 0.15,
+          borderWidth: 1.8,
+          pointRadius: 1.5
         }
       ]
     },
@@ -1925,15 +2029,40 @@ function initThemeCharts() {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: { position: 'top', labels: { boxWidth: 12, color: '#cbd5e1' } },
+        legend: { position: 'bottom', labels: { boxWidth: 12, color: '#475569' } },
         tooltip: { mode: 'index', intersect: false }
       },
       scales: {
-        y: { beginAtZero: true, grid: { color: 'rgba(30, 41, 59, 0.5)' } },
+        y: { beginAtZero: true, grid: { color: '#e2e8f0', borderDash: [4, 4] } },
         x: { grid: { display: false } }
       }
     }
   });
+
+  // 2b. Overview Top-Right Monochrome Indigo Pie Chart (Matching "Electricity usage by days")
+  const ctxFleetPie = document.getElementById('chart-fleet-pie')?.getContext('2d');
+  if (ctxFleetPie) {
+    state.charts.fleetPie = new Chart(ctxFleetPie, {
+      type: 'pie',
+      data: {
+        labels: ['Local Hub'],
+        datasets: [{
+          data: [100],
+          backgroundColor: ['#5C6BC0'],
+          borderWidth: 2,
+          borderColor: '#FFFFFF',
+          hoverOffset: 10
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false }
+        }
+      }
+    });
+  }
 
   // 3. Attacker Device Distribution Doughnut
   const ctxDevice = document.getElementById('chart-device-distribution').getContext('2d');
@@ -1944,22 +2073,23 @@ function initThemeCharts() {
       datasets: [{
         data: [40, 25, 15, 10, 10],
         backgroundColor: [
-          '#38bdf8', // Windows Sky
-          '#fbbf24', // Linux Amber
-          '#c084fc', // macOS Purple
-          '#34d399', // Android Emerald
-          '#fb7185'  // Bots Rose
+          '#38bdf8',
+          '#fbbf24',
+          '#a78bfa',
+          '#34d399',
+          '#fb7185'
         ],
-        borderWidth: 0,
+        borderWidth: 2,
+        borderColor: '#ffffff',
         hoverOffset: 6
       }]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      cutout: '72%',
+      cutout: '70%',
       plugins: {
-        legend: { position: 'bottom', labels: { boxWidth: 10, color: '#cbd5e1', padding: 12 } }
+        legend: { position: 'bottom', labels: { boxWidth: 10, color: '#475569', padding: 12 } }
       }
     }
   });
@@ -1973,8 +2103,8 @@ function initThemeCharts() {
       datasets: [{
         label: 'Frekuensi Serangan (Hits)',
         data: Array(24).fill(0),
-        backgroundColor: 'rgba(244, 63, 94, 0.65)',
-        hoverBackgroundColor: '#f43f5e',
+        backgroundColor: 'rgba(79, 70, 229, 0.75)',
+        hoverBackgroundColor: '#4338ca',
         borderRadius: 4
       }]
     },
@@ -1991,7 +2121,7 @@ function initThemeCharts() {
         }
       },
       scales: {
-        y: { beginAtZero: true, grid: { color: 'rgba(30, 41, 59, 0.5)' } },
+        y: { beginAtZero: true, grid: { color: '#e2e8f0', borderDash: [4, 4] } },
         x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12 } }
       }
     }
@@ -2069,22 +2199,22 @@ function showToast(title, message, type = 'info') {
   const container = document.getElementById('toast-container');
   const toast = document.createElement('div');
 
-  let borderColor = 'border-cyan-500/50 text-cyan-300';
+  let borderColor = 'border-indigo-300 text-indigo-700';
   let icon = 'fa-circle-info';
   if (type === 'success') {
-    borderColor = 'border-emerald-500/50 text-emerald-300';
+    borderColor = 'border-emerald-300 text-emerald-700';
     icon = 'fa-circle-check';
   } else if (type === 'danger') {
-    borderColor = 'border-rose-500/50 text-rose-300';
+    borderColor = 'border-rose-300 text-rose-700';
     icon = 'fa-triangle-exclamation';
   }
 
-  toast.className = `p-4 rounded-2xl bg-[#0d1322]/95 border ${borderColor} backdrop-blur-md shadow-2xl flex items-start gap-3 pointer-events-auto transition transform animate-scaleUp`;
+  toast.className = `p-4 rounded-xl bg-white border ${borderColor} shadow-xl flex items-start gap-3 pointer-events-auto transition transform animate-scaleUp`;
   toast.innerHTML = `
     <i class="fa-solid ${icon} text-base mt-0.5"></i>
     <div class="flex-1">
-      <h5 class="text-xs font-bold text-white">${escapeHtml(title)}</h5>
-      <p class="text-[11px] text-slate-300 mt-0.5 leading-snug">${escapeHtml(message)}</p>
+      <h5 class="text-xs font-bold text-slate-800">${escapeHtml(title)}</h5>
+      <p class="text-[11px] text-slate-600 mt-0.5 leading-snug">${escapeHtml(message)}</p>
     </div>
   `;
 

@@ -1,27 +1,23 @@
 <!DOCTYPE html>
-<html lang="id" class="dark">
+<html lang="id">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ServerPulse Cyber-SOC - Monitoring & Mitigasi DDoS 3 Level</title>
+  <title>ServerPulse Enterprise - Infrastructure Monitoring & Self-Healing</title>
   
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
-      darkMode: 'class',
       theme: {
         extend: {
           colors: {
-            soc: {
-              bg: '#070b14',
-              card: '#0d1322',
-              border: '#1e293b',
-              cyan: '#06b6d4',
-              rose: '#f43f5e',
-              purple: '#a855f7',
-              emerald: '#10b981',
-              amber: '#f59e0b'
+            tb: {
+              navy: '#2B335B',
+              bg: '#F4F6FA',
+              card: '#FFFFFF',
+              border: '#E5E9F2',
+              accent: '#4F46E5'
             }
           }
         }
@@ -38,103 +34,81 @@
   <!-- Custom CSS -->
   <link rel="stylesheet" href="/style.css">
 </head>
-<body class="bg-[#070b14] text-slate-100 min-h-screen flex flex-col font-sans selection:bg-cyan-500 selection:text-white">
+<body class="tb-light bg-[#F4F6FA] text-slate-800 min-h-screen flex flex-col font-sans selection:bg-indigo-600 selection:text-white">
 
   <!-- ============================================== -->
-  <!-- CYBER-SOC ADMIN SIGN IN GATEWAY (LOGIN SCREEN) -->
+  <!-- ADMIN SIGN IN GATEWAY (CLEAN ENTERPRISE LIGHT) -->
   <!-- ============================================== -->
-  <div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#050811] overflow-hidden">
-    <!-- Cyber Background Grid & Ambient Glows -->
-    <div class="absolute inset-0 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:24px_24px] opacity-25 pointer-events-none"></div>
-    <div class="absolute -top-40 -left-40 w-96 h-96 bg-cyan-600/15 rounded-full blur-3xl pointer-events-none"></div>
-    <div class="absolute -bottom-40 -right-40 w-96 h-96 bg-purple-600/15 rounded-full blur-3xl pointer-events-none"></div>
+  <div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#F4F6FA] overflow-hidden">
+    <div class="absolute top-0 inset-x-0 h-56 bg-[#2B335B] shadow-md pointer-events-none"></div>
 
-    <div class="relative w-full max-w-md glass-panel-glow rounded-3xl p-8 sm:p-10 border border-slate-800 shadow-2xl backdrop-blur-2xl">
-      <!-- Shield Logo & SOC Title -->
-      <div class="text-center mb-8">
-        <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-tr from-cyan-600 via-blue-600 to-purple-600 flex items-center justify-center shadow-xl shadow-cyan-500/25 ring-2 ring-cyan-400/30">
-          <i class="fa-solid fa-shield-halved text-white text-3xl animate-pulse"></i>
+    <div class="relative w-full max-w-md bg-white rounded-2xl p-8 sm:p-10 border border-slate-200 shadow-xl glass-panel-glow">
+      <div class="text-center mb-7">
+        <div class="w-14 h-14 mx-auto mb-3.5 rounded-2xl bg-[#2B335B] flex items-center justify-center shadow-lg">
+          <i class="fa-solid fa-shield-halved text-white text-2xl"></i>
         </div>
-        <h1 class="text-2xl font-black tracking-tight text-white flex items-center justify-center gap-2">
+        <h1 class="text-2xl font-extrabold tracking-tight text-[#2B335B] flex items-center justify-center gap-2">
           <span>ServerPulse</span>
-          <span class="bg-gradient-to-r from-cyan-400 to-purple-400 bg-clip-text text-transparent">SOC</span>
+          <span class="text-indigo-600">SOC</span>
         </h1>
-        <p class="text-xs text-slate-400 mt-1 font-medium">
-          Gerbang Masuk Administrator Keamanan & Mitigasi DDoS
+        <p class="text-xs text-slate-500 mt-1 font-medium">
+          Enterprise Server Monitoring &amp; Closed-Loop Self-Healing Console
         </p>
-        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/90 border border-slate-700/60 text-[11px] font-mono text-cyan-400 mt-3">
-          <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping"></span>
-          <span>Sesi Terenkripsi Kriptografis</span>
-        </div>
       </div>
 
       <!-- Error Alert Box (Hidden by default) -->
-      <div id="login-error-alert" class="hidden mb-5 p-3.5 rounded-xl bg-rose-950/80 border border-rose-800/80 text-rose-300 text-xs flex items-center gap-2.5 animate-scaleUp">
-        <i class="fa-solid fa-triangle-exclamation text-rose-400 text-sm"></i>
+      <div id="login-error-alert" class="hidden mb-5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2.5 animate-scaleUp">
+        <i class="fa-solid fa-triangle-exclamation text-rose-500 text-sm"></i>
         <span id="login-error-text">Username atau Password salah!</span>
       </div>
 
       <!-- Protocol Warning Banner if opened via file:// -->
-      <div id="file-protocol-warning" class="hidden mb-5 p-3.5 rounded-xl bg-amber-950/80 border border-amber-800/80 text-amber-200 text-xs flex items-start gap-2.5">
-        <i class="fa-solid fa-triangle-exclamation text-amber-400 text-base mt-0.5"></i>
+      <div id="file-protocol-warning" class="hidden mb-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2.5">
+        <i class="fa-solid fa-triangle-exclamation text-amber-500 text-base mt-0.5"></i>
         <div>
-          <strong class="font-bold block text-amber-100">Peringatan Akses (file://)</strong>
-          <span>Browser memblokir koneksi API jika file dibuka langsung. Silakan buka browser dan akses <a href="http://localhost:3000" class="underline text-cyan-300 font-mono font-bold">http://localhost:3000</a> atau jalankan skrip <code>start-server.bat</code>.</span>
+          <strong class="font-bold block">Peringatan Akses (file://)</strong>
+          <span>Buka browser dan akses <a href="http://localhost:3000" class="underline text-indigo-600 font-mono font-bold">http://localhost:3000</a>.</span>
         </div>
       </div>
 
-      <!-- Login Form -->
       <form id="form-login" onsubmit="handleAdminLogin(event)" class="space-y-4">
-        <!-- Username -->
         <div>
-          <label class="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
-            <i class="fa-solid fa-user-shield text-cyan-400 text-xs"></i>
-            <span>Username Administrator</span>
-          </label>
-          <div class="relative">
-            <input type="text" id="login-username" required placeholder="Masukkan username admin" autocomplete="username"
-              class="w-full bg-[#070b14] border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono transition">
-          </div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1.5">Username Administrator</label>
+          <input type="text" id="login-username" required placeholder="Masukkan username admin" autocomplete="username"
+            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500 font-mono transition">
         </div>
 
-        <!-- Password -->
         <div>
-          <label class="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
-            <i class="fa-solid fa-key text-purple-400 text-xs"></i>
-            <span>Kata Sandi (Password)</span>
-          </label>
+          <label class="block text-xs font-semibold text-slate-600 mb-1.5">Kata Sandi (Password)</label>
           <div class="relative">
             <input type="password" id="login-password" required placeholder="Masukkan kata sandi" autocomplete="current-password"
-              class="w-full bg-[#070b14] border border-slate-700 rounded-xl pl-4 pr-11 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono transition">
-            <button type="button" onclick="togglePasswordVisibility()" class="absolute right-3.5 top-3 text-slate-400 hover:text-white transition">
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-4 pr-11 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500 font-mono transition">
+            <button type="button" onclick="togglePasswordVisibility()" class="absolute right-3.5 top-3 text-slate-400 hover:text-slate-700 transition">
               <i class="fa-solid fa-eye" id="icon-toggle-pw"></i>
             </button>
           </div>
         </div>
 
-        <!-- Remember Me Checkbox & Demo Helper -->
         <div class="flex items-center justify-between text-xs pt-1">
-          <label class="flex items-center gap-2 text-slate-400 cursor-pointer">
-            <input type="checkbox" id="login-remember" checked class="rounded border-slate-700 bg-slate-900 text-cyan-500 focus:ring-0">
+          <label class="flex items-center gap-2 text-slate-500 cursor-pointer">
+            <input type="checkbox" id="login-remember" checked class="rounded border-slate-300 text-indigo-600 focus:ring-0">
             <span>Ingat sesi 24 jam</span>
           </label>
-          <span class="text-slate-500 text-[11px] font-mono">SOC Node :3000</span>
+          <span class="text-slate-400 text-[11px] font-mono">Central Hub :3000</span>
         </div>
 
-        <!-- Submit Button -->
-        <button type="submit" id="btn-submit-login" class="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-white font-bold text-sm shadow-lg shadow-cyan-500/25 transition active:scale-95 flex items-center justify-center gap-2 mt-2">
+        <button type="submit" id="btn-submit-login" class="w-full py-3 rounded-xl bg-[#2B335B] hover:bg-[#1F2647] text-white font-bold text-sm shadow-md transition active:scale-95 flex items-center justify-center gap-2 mt-2">
           <i class="fa-solid fa-right-to-bracket" id="icon-login-btn"></i>
-          <span id="text-login-btn">Masuk ke Konsol SOC</span>
+          <span id="text-login-btn">Masuk ke Konsol Monitoring</span>
         </button>
       </form>
 
-      <!-- Default Credential Notice Helper -->
-      <div class="mt-6 pt-5 border-t border-slate-800/80 text-center">
-        <p class="text-[11px] text-slate-500 mb-1">Akses Standar Pengujian Skripsi / Laboratorium:</p>
-        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-slate-900/80 border border-slate-800 font-mono text-[11px] text-slate-300">
-          <span>User: <strong class="text-cyan-400">admin</strong></span>
-          <span class="text-slate-600">|</span>
-          <span>Pass: <strong class="text-purple-400">admin123</strong></span>
+      <div class="mt-6 pt-4 border-t border-slate-200 text-center">
+        <p class="text-[11px] text-slate-400 mb-1">Akses Standar Laboratorium:</p>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-slate-100 border border-slate-200 font-mono text-[11px] text-slate-600">
+          <span>User: <strong class="text-indigo-700">admin</strong></span>
+          <span class="text-slate-400">|</span>
+          <span>Pass: <strong class="text-indigo-700">admin123</strong></span>
         </div>
       </div>
     </div>
@@ -146,333 +120,325 @@
   <div id="app-dashboard" class="hidden min-h-screen flex flex-col">
 
   <!-- ============================================== -->
-  <!-- TOP CYBER-SOC HEADER BAR                       -->
+  <!-- TOP NAVY BAR (THINGSBOARD ENTERPRISE HEADER)   -->
   <!-- ============================================== -->
-  <header class="border-b border-slate-800/80 bg-[#0a0f1d]/90 backdrop-blur-md sticky top-0 z-40">
-    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
-      
-      <!-- Brand & Project Title -->
-      <div class="flex items-center gap-3.5">
-        <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-cyan-600 via-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 ring-1 ring-white/20">
-          <i class="fa-solid fa-shield-virus text-white text-xl animate-pulse"></i>
-        </div>
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="font-extrabold text-xl tracking-tight bg-gradient-to-r from-cyan-400 via-blue-400 to-purple-400 bg-clip-text text-transparent">
-              ServerPulse SOC
-            </span>
-            <span class="text-[10px] bg-cyan-950 text-cyan-300 border border-cyan-800/80 px-2 py-0.5 rounded-full font-mono font-semibold">
-              v2.5 Enterprise
-            </span>
+  <header class="sticky top-0 z-40 shadow-sm">
+    <!-- Primary Deep Navy Bar -->
+    <div class="bg-[#2B335B] text-white">
+      <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
+        <!-- Brand Logo -->
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center">
+            <i class="fa-solid fa-diagram-project text-white text-base"></i>
           </div>
-          <p class="text-xs text-slate-400 hidden sm:block truncate max-w-xl font-medium">
-            Self-Healing Infrastructure 3 Level Mitigasi DDoS Berbasis Closed-Loop Automation
-          </p>
-        </div>
-      </div>
-
-      <!-- Center Status: Target Host & Mode Switcher -->
-      <div class="hidden xl:flex items-center gap-3">
-        <!-- Global Multi-Node Fleet Selector -->
-        <div class="glass-panel px-3 py-1.5 rounded-xl flex items-center gap-2 text-xs border border-cyan-500/30 shadow-sm">
-          <span class="relative flex h-2.5 w-2.5">
-            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
-          </span>
-          <span class="text-slate-400 font-medium whitespace-nowrap"><i class="fa-solid fa-network-wired text-cyan-400 mr-1"></i>Target Node:</span>
-          <select id="global-node-selector" onchange="onGlobalNodeChange(this.value)" class="bg-slate-900/90 text-cyan-300 font-mono font-bold text-xs rounded-lg px-2.5 py-1 border border-slate-700/80 focus:outline-none focus:border-cyan-400 cursor-pointer">
-            <option value="all">🌐 Semua Node (Fleet Aggregator)</option>
-            <option value="local-host" selected>Central SOC Host (Windows)</option>
-            <option value="node-nginx-wsl">Target Node 1 (Nginx WSL 2)</option>
-            <option value="netdata-vm">Target Node 2 (zaa-virtualbox)</option>
-          </select>
+          <div class="flex items-baseline gap-2">
+            <span class="font-bold text-lg tracking-tight text-white">ServerPulse</span>
+            <span class="text-[11px] text-indigo-200 font-mono hidden sm:inline">Closed-Loop SOC</span>
+          </div>
         </div>
 
-        <!-- Tailscale Mesh VPN Status Badge -->
-        <div id="tailscale-mesh-badge" onclick="copyTailscaleIp()" title="Klik untuk menyalin IP Mesh Tailscale (Target Serangan Seluler)" class="glass-panel px-3 py-1.5 rounded-xl flex items-center gap-2 text-xs border border-indigo-500/30 shadow-sm cursor-pointer hover:border-indigo-400 transition group">
-          <i class="fa-solid fa-circle-nodes text-indigo-400 group-hover:scale-110 transition-transform"></i>
-          <span class="text-slate-400 font-medium">Mesh VPN:</span>
-          <span id="tailscale-ip-display" class="font-mono font-bold text-indigo-300">100.79.15.102</span>
-          <i class="fa-regular fa-copy text-indigo-400/70 text-[10px]"></i>
-        </div>
-
-        <!-- Closed-Loop Mode Toggle Switch -->
-        <button id="btn-toggle-mode" onclick="toggleClosedLoopMode()" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition border bg-emerald-950/60 border-emerald-600/40 text-emerald-300 hover:bg-emerald-900/60 active:scale-95 shadow-sm">
-          <i class="fa-solid fa-arrows-spin text-sm" id="icon-mode-spinner"></i>
-          <span>MODE:</span>
-          <span id="text-mode-state" class="font-mono font-bold tracking-wider">CLOSED-LOOP OTOMATIS</span>
-        </button>
-      </div>
-
-      <!-- Right Controls: Netdata Sync, WebSocket, Admin Profile & Sign Out -->
-      <div class="flex items-center gap-2.5">
-        <!-- Netdata Quick Sync Button -->
-        <button onclick="syncNetdataNow()" title="Perbarui telemetri Netdata VM sekarang" class="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-cyan-400 border border-slate-700/80 text-xs font-medium flex items-center gap-1.5 transition active:scale-95">
-          <i class="fa-solid fa-arrows-rotate" id="icon-sync"></i>
-          <span class="hidden sm:inline">Sinkronisasi Netdata</span>
-        </button>
-
-        <!-- WebSocket Live Status -->
-        <div id="ws-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-950/60 border border-emerald-800/60 text-emerald-400 text-xs font-mono font-medium">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-          <span id="ws-status-text" class="hidden sm:inline">Live Connected</span>
-        </div>
-
-        <!-- Admin Profile & Sign Out Button -->
-        <div class="flex items-center gap-2.5 pl-2.5 border-l border-slate-800/80">
-          <div class="hidden md:flex items-center gap-2">
-            <div class="w-8 h-8 rounded-xl bg-purple-500/20 border border-purple-500/30 text-purple-300 flex items-center justify-center text-xs font-bold shadow-sm">
-              <i class="fa-solid fa-user-shield"></i>
-            </div>
-            <div class="text-left">
-              <div id="header-admin-name" class="text-xs font-bold text-white leading-tight">admin</div>
-              <div class="text-[10px] text-purple-400 font-mono leading-none">Chief Security Officer</div>
-            </div>
+        <!-- Right Controls: Live Sync, WebSocket, Fullscreen, Profile & Logout -->
+        <div class="flex items-center gap-3">
+          <div id="ws-badge" class="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-emerald-300 text-[11px] font-mono">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+            <span id="ws-status-text">Live Connected</span>
           </div>
 
-          <!-- Sign Out Button -->
-          <button onclick="handleAdminLogout()" title="Keluar dari sesi administrator" class="px-3 py-1.5 rounded-xl bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 border border-rose-800/60 text-xs font-semibold flex items-center gap-1.5 transition active:scale-95">
-            <i class="fa-solid fa-arrow-right-from-bracket"></i>
-            <span class="hidden sm:inline">Keluar</span>
+          <button onclick="syncNetdataNow()" title="Sinkronisasi telemetri sekarang" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-arrows-rotate" id="icon-sync"></i>
+            <span class="hidden sm:inline">Sinkronisasi</span>
           </button>
+
+          <button onclick="document.documentElement.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()" title="Fullscreen" class="hidden sm:flex w-8 h-8 rounded-lg hover:bg-white/10 items-center justify-center text-indigo-100 hover:text-white transition">
+            <i class="fa-solid fa-expand text-sm"></i>
+          </button>
+
+          <!-- User Profile (ThingsBoard Top-Right Style) -->
+          <div class="flex items-center gap-2.5 pl-3 border-l border-white/15">
+            <div class="w-8 h-8 rounded-full bg-white text-[#2B335B] flex items-center justify-center text-xs font-bold shadow-sm">
+              <i class="fa-solid fa-user"></i>
+            </div>
+            <div class="hidden md:block text-left leading-tight">
+              <div id="header-admin-name" class="text-xs font-semibold text-white">admin</div>
+              <div class="text-[10px] text-indigo-200 font-mono">System administrator</div>
+            </div>
+            <button onclick="handleAdminLogout()" title="Keluar" class="ml-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-rose-500/80 text-white text-xs font-medium flex items-center gap-1.5 transition">
+              <i class="fa-solid fa-arrow-right-from-bracket"></i>
+              <span class="hidden lg:inline">Keluar</span>
+            </button>
+          </div>
         </div>
       </div>
-
     </div>
 
-    <!-- Navigation Tabs Bar -->
-    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-2 overflow-x-auto border-t border-slate-800/40 py-2">
-      <button id="nav-overview" onclick="switchTab('overview')" class="px-4 py-2 rounded-xl text-sm font-semibold bg-cyan-600/20 text-cyan-300 border border-cyan-500/30 flex items-center gap-2 transition whitespace-nowrap">
-        <i class="fa-solid fa-gauge-high"></i> <span>Observabilitas Netdata</span>
-      </button>
+    <!-- Horizontal White Pill Sub-Navigation Bar -->
+    <div class="bg-white border-b border-[#E5E9F2]">
+      <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-1.5 overflow-x-auto py-2">
+        <button id="nav-overview" onclick="switchTab('overview')" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-[#ECEFFE] text-[#4348B5] flex items-center gap-2 transition whitespace-nowrap">
+          <i class="fa-solid fa-house"></i> <span>Home</span>
+        </button>
 
-      <button id="nav-fleet" onclick="switchTab('fleet')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 flex items-center gap-2 transition whitespace-nowrap">
-        <i class="fa-solid fa-server text-cyan-400"></i> <span>Dashboard Semua Server</span>
-        <span id="badge-fleet-alert" class="hidden px-2 py-0.5 bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-full text-[10px] font-bold">!</span>
-      </button>
+        <button id="nav-fleet" onclick="switchTab('fleet')" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-2 transition whitespace-nowrap">
+          <i class="fa-solid fa-desktop text-slate-500"></i> <span>Devices &amp; Servers</span>
+          <span id="badge-fleet-alert" class="hidden px-2 py-0.5 bg-rose-100 text-rose-700 border border-rose-200 rounded-full text-[10px] font-bold">!</span>
+        </button>
 
-      <button id="nav-ddos" onclick="switchTab('ddos')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 flex items-center gap-2 transition whitespace-nowrap">
-        <i class="fa-solid fa-shield-virus text-rose-400"></i> <span>Forensik & Intel Penyerang</span>
-        <span id="badge-ddos-level" class="hidden px-2 py-0.5 bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-full text-[10px] font-bold">L2</span>
-      </button>
+        <button id="nav-ddos" onclick="switchTab('ddos')" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-2 transition whitespace-nowrap">
+          <i class="fa-solid fa-shield-halved text-slate-500"></i> <span>Threat Intel</span>
+          <span id="badge-ddos-level" class="hidden px-2 py-0.5 bg-rose-100 text-rose-700 border border-rose-200 rounded-full text-[10px] font-bold">L2</span>
+        </button>
 
-      <button id="nav-mitigation" onclick="switchTab('mitigation')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 flex items-center gap-2 transition whitespace-nowrap">
-        <i class="fa-solid fa-bolt-lightning text-amber-400"></i> <span>Kontrol Mitigasi 3 Level</span>
-      </button>
+        <button id="nav-mitigation" onclick="switchTab('mitigation')" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-2 transition whitespace-nowrap">
+          <i class="fa-solid fa-bolt text-slate-500"></i> <span>Self-Healing</span>
+        </button>
 
-      <button id="nav-incidents" onclick="switchTab('incidents')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 flex items-center gap-2 transition whitespace-nowrap">
-        <i class="fa-solid fa-clock-rotate-left text-slate-400"></i> <span>Riwayat Insiden</span>
-      </button>
+        <button id="nav-incidents" onclick="switchTab('incidents')" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-2 transition whitespace-nowrap">
+          <i class="fa-solid fa-building text-slate-500"></i> <span>Incidents &amp; SLA</span>
+        </button>
 
-      <button id="nav-settings" onclick="switchTab('settings')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 flex items-center gap-2 transition whitespace-nowrap">
-        <i class="fa-solid fa-sliders text-slate-400"></i> <span>Konfigurasi & Notifikasi</span>
-      </button>
+        <button id="nav-settings" onclick="switchTab('settings')" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-2 transition whitespace-nowrap">
+          <i class="fa-solid fa-gear text-slate-500"></i> <span>Settings &amp; Users</span>
+        </button>
+      </div>
     </div>
   </header>
 
   <!-- ============================================== -->
   <!-- MAIN CONTAINER                                 -->
   <!-- ============================================== -->
-  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full space-y-6">
+  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-5 flex-1 w-full space-y-5">
 
     <!-- ================================================================= -->
-    <!-- TAB 1: NETDATA SYSTEM OBSERVABILITY (REFERENCE: zaa-virtualbox)   -->
+    <!-- TAB 1: HOME OVERVIEW (THINGSBOARD BENTO ARCHITECTURE)              -->
     <!-- ================================================================= -->
-    <div id="tab-overview" class="space-y-6">
+    <div id="tab-overview" class="space-y-5">
 
-      <!-- Multi-Node Fleet Overview & Remote Server Registration -->
-      <div class="glass-panel rounded-3xl p-5 border border-slate-800 space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 flex items-center justify-center text-lg">
-              <i class="fa-solid fa-network-wired"></i>
+      <!-- Workspace Title + Breadcrumb + Quick Fleet Controls (Reference Top Strip) -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <h1 id="overview-hero-title" class="text-xl sm:text-2xl font-bold text-slate-800 tracking-tight">Infrastructure Security &amp; Telemetry Hub</h1>
+          <div class="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5 flex-wrap">
+            <span>Monitoring Dashboard</span>
+            <span>&rarr;</span>
+            <span>Enterprise Fleet</span>
+            <span>&rarr;</span>
+            <span id="nd-hostname" class="font-semibold text-slate-700 underline decoration-slate-300">Netdata Node</span>
+            <span id="nd-connection-badge" class="ml-1 text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">CONNECTING</span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="bg-white border border-[#E5E9F2] rounded-xl px-2.5 py-1.5 flex items-center gap-2 text-xs shadow-sm">
+            <i class="fa-solid fa-server text-indigo-600"></i>
+            <select id="global-node-selector" onchange="onGlobalNodeChange(this.value)" class="bg-transparent text-slate-700 font-semibold text-xs focus:outline-none cursor-pointer">
+              <option value="all">🌐 Semua Node (Fleet Aggregator)</option>
+              <option value="local-host" selected>Local Monitoring Host</option>
+            </select>
+          </div>
+
+          <div id="tailscale-mesh-badge" onclick="copyTailscaleIp()" title="Klik untuk salin IP Tailscale" class="bg-white border border-[#E5E9F2] hover:border-indigo-300 px-3 py-1.5 rounded-xl flex items-center gap-1.5 text-xs shadow-sm cursor-pointer transition">
+            <i class="fa-solid fa-circle-nodes text-indigo-600"></i>
+            <span id="tailscale-ip-display" class="font-mono font-semibold text-slate-700">100.79.15.102</span>
+            <i class="fa-regular fa-copy text-slate-400 text-[10px]"></i>
+          </div>
+
+          <button id="btn-toggle-mode" onclick="toggleClosedLoopMode()" class="px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition border bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100 shadow-sm">
+            <i class="fa-solid fa-arrows-spin text-xs" id="icon-mode-spinner"></i>
+            <span>MODE:</span>
+            <span id="text-mode-state" class="font-mono font-bold">CLOSED-LOOP OTOMATIS</span>
+          </button>
+
+          <button onclick="openAddServerModal()" class="px-3.5 py-1.5 rounded-xl bg-[#4F46E5] hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-plus"></i> <span>Tambah Server</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- BENTO ASYMMETRIC GRID (LEFT 8 COLS : RIGHT 4 COLS) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+
+        <!-- LEFT COLUMN (4 KPI Cards + Main Line Telemetry Card) -->
+        <div class="lg:col-span-8 flex flex-col gap-5">
+
+          <!-- 4 Compact ThingsBoard-style KPI Cards -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <!-- KPI 1: CPU Load (Coral/Red icon circle matching Electricity card) -->
+            <div class="glass-panel rounded-xl p-4 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-slate-500">CPU Load</div>
+                <div class="flex items-baseline gap-1 mt-1">
+                  <span id="nd-cpu-val" class="text-2xl font-extrabold text-slate-800 tracking-tight">0%</span>
+                </div>
+                <div class="text-[11px] text-slate-400 font-mono truncate mt-0.5">
+                  Usr <span id="nd-cpu-user">0%</span> • Sys <span id="nd-cpu-sys">0%</span>
+                </div>
+                <div class="hidden"><span id="nd-cpu-softirq">0%</span><div id="nd-cpu-bar"></div></div>
+              </div>
+              <div class="w-10 h-10 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-bolt text-sm"></i>
+              </div>
             </div>
-            <div>
-              <h2 class="text-base font-bold text-white flex items-center gap-2">
-                <span>Armada Server Terkelola (Multi-Node Fleet)</span>
-                <span id="fleet-summary-badge" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Memuat...</span>
-              </h2>
-              <p class="text-xs text-slate-400">Klik kartu server untuk memantau telemetri & serangan node tersebut secara real-time</p>
+
+            <!-- KPI 2: Memory RAM (Blue/Indigo icon circle matching Water card) -->
+            <div class="glass-panel rounded-xl p-4 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-slate-500">Memory RAM</div>
+                <div class="flex items-baseline gap-1 mt-1">
+                  <span id="nd-ram-val" class="text-2xl font-extrabold text-slate-800 tracking-tight">0%</span>
+                </div>
+                <div class="text-[11px] text-slate-400 font-mono truncate mt-0.5" id="nd-ram-used-detail">Used: 0 GB</div>
+                <div class="hidden"><strong id="nd-ram-used-num">0 GB</strong><strong id="nd-ram-free-num">0 GB</strong><div id="nd-ram-bar"></div></div>
+              </div>
+              <div class="w-10 h-10 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-memory text-sm"></i>
+              </div>
+            </div>
+
+            <!-- KPI 3: Network I/O (Neutral Slate icon circle matching Gas card) -->
+            <div class="glass-panel rounded-xl p-4 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-slate-500">Network I/O</div>
+                <div id="nd-net-rx" class="text-lg sm:text-xl font-extrabold text-slate-800 tracking-tight mt-1 truncate">0 KB/s</div>
+                <div class="text-[11px] text-slate-400 font-mono truncate mt-0.5">TX: <span id="nd-net-tx">0 KB/s</span></div>
+              </div>
+              <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-wave-square text-sm"></i>
+              </div>
+            </div>
+
+            <!-- KPI 4: Fleet Health Circular Progress Donut Ring (Matching Air Quality 98% card) -->
+            <div class="glass-panel rounded-xl p-4 flex items-center gap-3">
+              <div class="relative w-12 h-12 shrink-0">
+                <svg class="w-12 h-12 -rotate-90" viewBox="0 0 36 36">
+                  <circle cx="18" cy="18" r="15" fill="none" stroke="#ECEFFE" stroke-width="3.5"></circle>
+                  <circle id="overview-health-ring" cx="18" cy="18" r="15" fill="none" stroke="#5C6BC0" stroke-width="3.5" stroke-dasharray="94.25" stroke-dashoffset="0" stroke-linecap="round"></circle>
+                </svg>
+                <div class="absolute inset-0 flex items-center justify-center text-indigo-600">
+                  <i class="fa-solid fa-shield-heart text-xs"></i>
+                </div>
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-slate-500">Fleet Health</div>
+                <div id="overview-health-score" class="text-2xl font-extrabold text-indigo-600 leading-tight">100%</div>
+                <div id="overview-health-sub" class="text-[10px] text-slate-400 font-mono truncate">All nodes online</div>
+              </div>
             </div>
           </div>
 
-          <button onclick="openAddServerModal()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-semibold text-xs shadow-lg shadow-cyan-500/20 flex items-center gap-2 transition active:scale-95 self-start sm:self-auto">
-            <i class="fa-solid fa-plus"></i> Tambah Server Remote
-          </button>
+          <!-- MAIN LEFT TELEMETRY CHART CARD (Matching "Average office temperature") -->
+          <div class="glass-panel rounded-xl p-5 flex-1 flex flex-col justify-between space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="text-base font-bold text-slate-800">Average Server CPU &amp; Network Telemetry</h3>
+                <p class="text-xs text-slate-400 mt-0.5">
+                  Target: <code id="nd-target-url" class="text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded font-mono">http://localhost:19999</code>
+                  • <span id="nd-version-tag">1-sec sampling</span>
+                </p>
+              </div>
+
+              <!-- Time Scrubber Group matching calendar date pill in ThingsBoard -->
+              <div class="flex items-center gap-1.5 bg-slate-50 border border-[#E5E9F2] rounded-xl p-1" id="time-range-group">
+                <span class="text-[11px] text-slate-400 px-2"><i class="fa-regular fa-calendar"></i></span>
+                <button onclick="switchTimeRange(-300)" id="btn-range-300" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 transition">5m</button>
+                <button onclick="switchTimeRange(-900)" id="btn-range-900" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#4F46E5] text-white transition">15m</button>
+                <button onclick="switchTimeRange(-3600)" id="btn-range-3600" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 transition">1h</button>
+                <button onclick="switchTimeRange(-21600)" id="btn-range-21600" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 transition">6h</button>
+                <button onclick="switchTimeRange(-86400)" id="btn-range-86400" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 transition">24h</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              <div>
+                <div class="text-[11px] font-semibold text-slate-500 mb-1.5">Utilisasi CPU (User / Kernel / SoftIRQ)</div>
+                <div class="h-60">
+                  <canvas id="chart-netdata-cpu"></canvas>
+                </div>
+              </div>
+              <div>
+                <div class="text-[11px] font-semibold text-slate-500 mb-1.5">Trafik Jaringan (RX Masuk vs TX Keluar)</div>
+                <div class="h-60">
+                  <canvas id="chart-netdata-net"></canvas>
+                </div>
+              </div>
+            </div>
+
+            <!-- Compact Node Specs & Alarm Footer Strip -->
+            <div class="pt-3 border-t border-[#E5E9F2] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div>
+                <span class="text-[10px] text-slate-400 uppercase font-semibold block">Sistem Operasi</span>
+                <span id="nd-os-name" class="font-semibold text-slate-700">-</span>
+                <span id="nd-kernel-info" class="block text-[10px] text-slate-400 font-mono truncate">-</span>
+              </div>
+              <div>
+                <span class="text-[10px] text-slate-400 uppercase font-semibold block">Kapasitas</span>
+                <span id="nd-cores-info" class="font-semibold text-slate-700 font-mono">-</span>
+                <span id="nd-ram-total" class="block text-[10px] text-slate-400 font-mono">-</span>
+              </div>
+              <div class="col-span-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] text-slate-400 uppercase font-semibold">Status Alarm Netdata</span>
+                  <span id="nd-alarms-count-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-50 text-emerald-700 border border-emerald-200">0 Critical</span>
+                </div>
+                <div id="nd-alarm-status" class="text-xs font-semibold text-emerald-600 mt-0.5"><i class="fa-solid fa-circle-check"></i> Normal</div>
+                <div id="nd-alarms-summary" class="text-[11px] text-slate-500 mt-0.5 truncate">Seluruh threshold lalu lintas dalam batas aman</div>
+                <span id="nd-alarm-detail" class="hidden">/etc/netdata/health.d/</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN (Monochrome Indigo Pie Chart + Horizontal Ranked Bars) -->
+        <div class="lg:col-span-4 flex flex-col gap-5">
+
+          <!-- TOP RIGHT CARD: Pie Chart Monochrome Indigo + Legend (Matching "Electricity usage by days") -->
+          <div class="glass-panel rounded-xl p-5 flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-base font-bold text-slate-800">Fleet Load Share by Server</h3>
+              <span class="text-[11px] text-slate-400 font-mono">Live Proportion</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 items-center gap-3">
+              <div class="h-48 relative flex items-center justify-center">
+                <canvas id="chart-fleet-pie"></canvas>
+              </div>
+              <div id="fleet-pie-legend" class="space-y-1.5 text-xs font-mono">
+                <div class="text-slate-400">Memuat proporsi server...</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- BOTTOM RIGHT CARD: Horizontal Ranked Indigo Gradient Bars (Matching "Electricity usage by device") -->
+          <div class="glass-panel rounded-xl p-5 flex-1 flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-base font-bold text-slate-800">Resource Usage by Node</h3>
+              <button onclick="switchTab('fleet')" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">Lihat Semua &rarr;</button>
+            </div>
+            <div id="overview-device-bars" class="space-y-2">
+              <div class="text-xs text-slate-400 py-4 text-center">Memuat metrik perangkat...</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- MULTI-NODE FLEET DEVICE CARDS ROW -->
+      <div class="glass-panel rounded-xl p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+              <span>Managed Fleet Nodes (Multi-Company)</span>
+              <span id="fleet-summary-badge" class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">Memuat...</span>
+            </h2>
+            <p class="text-xs text-slate-500">Klik kartu server untuk memantau node, cek kinerja remote, atau melihat alamat Dual IP</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="openTermuxTesterModal()" class="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-semibold flex items-center gap-1.5 transition">
+              <i class="fa-solid fa-mobile-screen-button"></i> <span>Uji dari Termux</span>
+            </button>
+          </div>
         </div>
 
         <div id="fleet-cards-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
           <!-- Fleet cards populated dynamically by app.js -->
-        </div>
-      </div>
-      
-      <!-- Netdata Host Specs Hero Banner -->
-      <div class="glass-panel rounded-3xl p-6 relative overflow-hidden border border-slate-800">
-        <div class="absolute -right-16 -top-16 w-80 h-80 bg-cyan-600/10 rounded-full blur-3xl pointer-events-none"></div>
-
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
-          <div>
-            <div class="flex items-center gap-2 mb-2">
-              <span class="px-3 py-1 bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 rounded-full text-xs font-mono font-semibold flex items-center gap-1.5">
-                <i class="fa-solid fa-microchip"></i> Netdata Real-time Telemetry Engine
-              </span>
-              <span id="nd-version-tag" class="text-xs text-slate-400 font-mono">v2.13.0 (1-sec sampling)</span>
-            </div>
-            <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
-              <span id="nd-hostname">Netdata Node</span>
-              <span id="nd-connection-badge" class="text-xs font-normal px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 font-mono">CONNECTING</span>
-            </h1>
-            <p class="text-slate-400 text-sm mt-1 max-w-3xl">
-              Pemantauan langsung kernel Linux, utilisasi prosesor, bandwidth jaringan, dan status alarm DDoS dari instance Netdata target di <code id="nd-target-url" class="text-cyan-400 bg-slate-900/80 px-2 py-0.5 rounded font-mono">http://localhost:19999</code>.
-            </p>
-          </div>
-
-          <!-- Time Range Scrubber Buttons (Functional) -->
-          <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2 bg-[#090e1a] p-1.5 rounded-2xl border border-slate-800">
-            <span class="text-xs text-slate-400 px-3 font-medium flex items-center gap-1.5">
-              <i class="fa-solid fa-calendar-days text-cyan-400"></i> Rentang:
-            </span>
-            <div class="flex items-center gap-1" id="time-range-group">
-              <button onclick="switchTimeRange(-300)" id="btn-range-300" class="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white transition">5m</button>
-              <button onclick="switchTimeRange(-900)" id="btn-range-900" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-600 text-white shadow-lg shadow-cyan-600/30 transition">15m (Netdata)</button>
-              <button onclick="switchTimeRange(-3600)" id="btn-range-3600" class="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white transition">1h</button>
-              <button onclick="switchTimeRange(-21600)" id="btn-range-21600" class="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white transition">6h</button>
-              <button onclick="switchTimeRange(-86400)" id="btn-range-86400" class="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white transition">24h</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- 4 System Quick Gauges -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6 pt-6 border-t border-slate-800/80">
-          <div>
-            <span class="text-xs text-slate-400 font-medium">Sistem Operasi</span>
-            <div id="nd-os-name" class="text-base font-bold text-slate-200 mt-0.5">Linux Mint 22.3 (Zena)</div>
-            <p class="text-[11px] text-slate-500 font-mono mt-0.5" id="nd-kernel-info">Kernel 6.8.0 x86_64</p>
-          </div>
-          <div>
-            <span class="text-xs text-slate-400 font-medium">CPU Cores & Frekuensi</span>
-            <div id="nd-cores-info" class="text-base font-bold text-cyan-400 mt-0.5 font-mono">1 Core @ 1.6 GHz</div>
-            <p class="text-[11px] text-slate-500 font-mono mt-0.5">VirtualBox Hypervisor</p>
-          </div>
-          <div>
-            <span class="text-xs text-slate-400 font-medium">Kapasitas RAM</span>
-            <div id="nd-ram-total" class="text-base font-bold text-purple-400 mt-0.5 font-mono">3.7 GB Total</div>
-            <p class="text-[11px] text-slate-500 font-mono mt-0.5" id="nd-ram-used-detail">Used: 1.8 GB | Free: 1.9 GB</p>
-          </div>
-          <div>
-            <span class="text-xs text-slate-400 font-medium">Alarm DDoS Netdata</span>
-            <div id="nd-alarm-status" class="text-base font-bold text-emerald-400 mt-0.5 flex items-center gap-2">
-              <i class="fa-solid fa-circle-check text-xs"></i> <span>Normal (191 Ok)</span>
-            </div>
-            <p class="text-[11px] text-slate-500 font-mono mt-0.5" id="nd-alarm-detail">/etc/netdata/health.d/</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- 4 Real-time Telemetry Metrics Cards -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <!-- CPU Load Card -->
-        <div class="glass-panel rounded-2xl p-5 border border-slate-800">
-          <div class="flex items-center justify-between text-xs text-slate-400 mb-2 font-medium">
-            <span class="flex items-center gap-1.5"><i class="fa-solid fa-microchip text-cyan-400"></i> BEBAN CPU NETDATA</span>
-            <span id="nd-cpu-val" class="font-mono text-cyan-400 font-bold text-sm">0%</span>
-          </div>
-          <div class="h-2 w-full bg-slate-800 rounded-full overflow-hidden mb-3">
-            <div id="nd-cpu-bar" class="h-full bg-gradient-to-r from-cyan-500 to-blue-500 transition-all duration-500" style="width: 15%"></div>
-          </div>
-          <div class="grid grid-cols-3 text-[11px] font-mono text-slate-400 pt-1 border-t border-slate-800/60">
-            <div>User: <span id="nd-cpu-user" class="text-slate-200">0%</span></div>
-            <div>Sys: <span id="nd-cpu-sys" class="text-slate-200">0%</span></div>
-            <div>SoftIRQ: <span id="nd-cpu-softirq" class="text-rose-400">0%</span></div>
-          </div>
-        </div>
-
-        <!-- RAM Utilization Card -->
-        <div class="glass-panel rounded-2xl p-5 border border-slate-800">
-          <div class="flex items-center justify-between text-xs text-slate-400 mb-2 font-medium">
-            <span class="flex items-center gap-1.5"><i class="fa-solid fa-memory text-purple-400"></i> PENGGUNAAN MEMORI</span>
-            <span id="nd-ram-val" class="font-mono text-purple-400 font-bold text-sm">0%</span>
-          </div>
-          <div class="h-2 w-full bg-slate-800 rounded-full overflow-hidden mb-3">
-            <div id="nd-ram-bar" class="h-full bg-gradient-to-r from-purple-500 to-indigo-500 transition-all duration-500" style="width: 45%"></div>
-          </div>
-          <div class="flex items-center justify-between text-[11px] font-mono text-slate-400 pt-1 border-t border-slate-800/60">
-            <span>Terpakai: <strong id="nd-ram-used-num" class="text-slate-200">1.8 GB</strong></span>
-            <span>Tersedia: <strong id="nd-ram-free-num" class="text-emerald-400">1.9 GB</strong></span>
-          </div>
-        </div>
-
-        <!-- Network Ingress & Egress Card -->
-        <div class="glass-panel rounded-2xl p-5 border border-slate-800">
-          <div class="flex items-center justify-between text-xs text-slate-400 mb-2 font-medium">
-            <span class="flex items-center gap-1.5"><i class="fa-solid fa-network-wired text-emerald-400"></i> TRAFIK JARINGAN (NET)</span>
-            <span class="text-emerald-400 text-xs font-mono animate-pulse">● Live 1s</span>
-          </div>
-          <div class="grid grid-cols-2 gap-2 mt-2">
-            <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800/80">
-              <div class="text-[10px] text-slate-500 font-mono">INBOUND (RX)</div>
-              <div id="nd-net-rx" class="text-lg font-bold font-mono text-emerald-400 mt-0.5">0 KB/s</div>
-            </div>
-            <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800/80">
-              <div class="text-[10px] text-slate-500 font-mono">OUTBOUND (TX)</div>
-              <div id="nd-net-tx" class="text-lg font-bold font-mono text-blue-400 mt-0.5">0 KB/s</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Active Netdata Alarms / DDoS Health Card -->
-        <div class="glass-panel rounded-2xl p-5 border border-slate-800 flex flex-col justify-between">
-          <div class="flex items-center justify-between text-xs text-slate-400 mb-2 font-medium">
-            <span class="flex items-center gap-1.5"><i class="fa-solid fa-bell text-amber-400"></i> STATUS ALARM NETDATA</span>
-            <span id="nd-alarms-count-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-950 text-emerald-400 border border-emerald-800">0 Critical</span>
-          </div>
-          <div id="nd-alarms-summary" class="text-xs text-slate-300 space-y-1.5 my-2">
-            <div class="flex items-center gap-2 text-emerald-400 font-semibold">
-              <i class="fa-solid fa-shield-heart text-sm"></i>
-              <span>Seluruh threshold lalu lintas dalam batas aman</span>
-            </div>
-          </div>
-          <div class="text-[10px] text-slate-500 font-mono pt-2 border-t border-slate-800/60 flex justify-between">
-            <span>DDoS Detection Profile</span>
-            <span class="text-cyan-400">ddos_alerts.conf</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 2 Main Telemetry Charts -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <!-- CPU Breakdown Chart -->
-        <div class="glass-panel rounded-3xl p-6 border border-slate-800 shadow-xl">
-          <div class="flex items-center justify-between mb-4">
-            <div>
-              <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                <i class="fa-solid fa-chart-area text-cyan-400"></i>
-                <span>Utilisasi Prosesor Netdata (system.cpu)</span>
-              </h3>
-              <p class="text-xs text-slate-400 mt-0.5">Komponen beban: User space, System kernel, dan SoftIRQ (packet processing)</p>
-            </div>
-            <span class="text-xs font-mono text-cyan-400 bg-cyan-950/60 px-2.5 py-1 rounded-lg border border-cyan-800/60">Live Stream</span>
-          </div>
-          <div class="h-72">
-            <canvas id="chart-netdata-cpu"></canvas>
-          </div>
-        </div>
-
-        <!-- Network Traffic Chart -->
-        <div class="glass-panel rounded-3xl p-6 border border-slate-800 shadow-xl">
-          <div class="flex items-center justify-between mb-4">
-            <div>
-              <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                <i class="fa-solid fa-chart-line text-emerald-400"></i>
-                <span>Lalu Lintas Jaringan Netdata (system.net)</span>
-              </h3>
-              <p class="text-xs text-slate-400 mt-0.5">Trafik masuk Inbound (RX) vs keluar Outbound (TX) dalam satuan KB/s</p>
-            </div>
-            <span class="text-xs font-mono text-emerald-400 bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-800/60">Real-time</span>
-          </div>
-          <div class="h-72">
-            <canvas id="chart-netdata-net"></canvas>
-          </div>
         </div>
       </div>
 
@@ -1097,8 +1063,8 @@
   </div> <!-- END #app-dashboard -->
 
   <!-- REMOTE SERVER DEEP INSPECTION MODAL -->
-  <div id="modal-server-inspect" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-    <div class="glass-panel rounded-3xl p-6 border border-slate-700/80 max-w-5xl w-full space-y-5 shadow-2xl my-6 max-h-[92vh] overflow-y-auto">
+  <div id="modal-server-inspect" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="modal-surface bg-white rounded-2xl p-6 border border-[#E5E9F2] max-w-5xl w-full space-y-5 shadow-2xl my-6 max-h-[92vh] overflow-y-auto">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
         <div class="flex items-center gap-3">
           <div class="w-11 h-11 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 flex items-center justify-center text-xl">
@@ -1256,8 +1222,8 @@
   </div>
 
   <!-- ADD SERVER & ENTERPRISE PROVISIONING MODAL -->
-  <div id="modal-add-server" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-    <div class="glass-panel rounded-3xl p-6 border border-slate-700/80 max-w-2xl w-full space-y-5 shadow-2xl my-6 max-h-[92vh] overflow-y-auto">
+  <div id="modal-add-server" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="modal-surface bg-white rounded-2xl p-6 border border-[#E5E9F2] max-w-2xl w-full space-y-5 shadow-2xl my-6 max-h-[92vh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 flex items-center justify-center">
@@ -1408,8 +1374,8 @@
   </div>
 
   <!-- TERMUX AUTHORIZED MOBILE SELF-TEST MODAL -->
-  <div id="modal-termux-tester" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-    <div class="glass-panel rounded-3xl p-6 border border-amber-700/50 max-w-2xl w-full space-y-4 shadow-2xl">
+  <div id="modal-termux-tester" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="modal-surface bg-white rounded-2xl p-6 border border-[#E5E9F2] max-w-2xl w-full space-y-4 shadow-2xl">
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center">
