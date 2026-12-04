@@ -184,7 +184,20 @@ async function runMultiTenantTests() {
     assert(shText.includes('serverpulse-agent.service') && shText.includes('--firewall-mode "iptables"'));
     console.log('✅ Test 6 Passed: Enterprise Provisioning Kit (systemd, cloud-init, docker-compose) terverifikasi');
 
-    console.log('\n🎉 Multi-Company Enterprise Closed-Loop Tests: 6/6 PASSED!');
+    // 8. Termux Authorized Fleet Tester script & endpoint check (skips external 3rd-party probes)
+    const fleetShRes = await fetch(`${baseUrl}/attack-fleet.sh`);
+    assert.strictEqual(fleetShRes.status, 200);
+    const fleetShText = await fleetShRes.text();
+    assert(fleetShText.includes('termux_fleet_tester.py'), '/attack-fleet.sh must invoke termux_fleet_tester.py');
+    const targetsMatch = fleetShText.match(/TARGETS=\(([\s\S]*?)\)/);
+    const targetsBlock = targetsMatch ? targetsMatch[1] : '';
+    assert(!targetsBlock.includes('1.1.1.1') && !targetsBlock.includes('google.com'), 'TARGETS in /attack-fleet.sh must NEVER include external probes');
+
+    const testerPyRes = await fetch(`${baseUrl}/agent/termux_fleet_tester.py`);
+    assert.strictEqual(testerPyRes.status, 200);
+    console.log('✅ Test 7 Passed: /attack-fleet.sh & /agent/termux_fleet_tester.py aman tanpa probe eksternal');
+
+    console.log('\n🎉 Multi-Company Enterprise Closed-Loop Tests: 7/7 PASSED!');
   } finally {
     try { server.close(); } catch (_) {}
     try { require('./db').getClient().close(); } catch (_) {}

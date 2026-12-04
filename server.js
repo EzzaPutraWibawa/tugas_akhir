@@ -1833,9 +1833,13 @@ app.all('/api/target', asyncHandler(async (req, res) => {
   });
 }));
 
-// Expose agent.py and portable_worker.py for remote download (e.g. Termux Android & Netlify)
+// Expose agent.py, portable_worker.py, and termux_fleet_tester.py for remote download
 app.get('/agent/agent.py', (req, res) => {
   res.sendFile(path.join(__dirname, 'agent', 'agent.py'));
+});
+
+app.get('/agent/termux_fleet_tester.py', (req, res) => {
+  res.sendFile(path.join(__dirname, 'agent', 'termux_fleet_tester.py'));
 });
 
 app.get('/agent/portable_worker.py', (req, res) => {
@@ -1889,6 +1893,86 @@ echo "Selesai! Cek dashboard Cyber-SOC untuk melihat IP & perangkat Anda tercata
   res.setHeader('Content-Type', 'text/x-shellscript');
   res.send(script);
 });
+
+// Termux Multi-Server Authorized Tester (auto-discovers self-owned agent/hub targets, skips 3rd-party probes)
+app.get('/attack-fleet.sh', asyncHandler(async (req, res) => {
+  const hostHdr = req.get('host') || 'localhost:3000';
+  const proto = req.headers['x-forwarded-proto'] || req.protocol;
+  const tsStatus = TailscaleBridge.getStatus();
+  const preferredIp = (tsStatus.lan_ips && tsStatus.lan_ips[0]) || tsStatus.ip || '';
+  const rawHost = (/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(hostHdr) && preferredIp)
+    ? `${preferredIp}:${PORT}`
+    : hostHdr;
+  const hubUrl = `${proto}://${rawHost}`;
+  const count = Math.min(200, Math.max(15, parseInt(req.query.count, 10) || 30));
+  const concurrency = Math.min(20, Math.max(1, parseInt(req.query.concurrency, 10) || 6));
+  const recoveryWait = Math.min(120, Math.max(0, parseInt(req.query.recovery_wait, 10) || 0));
+
+  // Pre-build curl fallback targets using ONLY authorized own servers (never external probes)
+  const servers = await DB.getServers();
+  const curlTargets = [];
+  for (const s of servers) {
+    if (s.type === 'probe') continue; // Strictly skip third-party probes like 1.1.1.1 / google.com
+    if (s.id === 'local-host') {
+      curlTargets.push(`${hubUrl}/api/target`);
+      if (preferredIp) curlTargets.push(`http://${preferredIp}:80/`);
+    } else if (s.type === 'agent') {
+      let port = 8080;
+      try {
+        const osObj = s.os_info ? JSON.parse(s.os_info) : {};
+        if (osObj && parseInt(osObj.target_port, 10) > 0) port = parseInt(osObj.target_port, 10);
+      } catch (_) {}
+      const nodeIp = s.private_ip || ((s.public_ip && s.public_ip !== '127.0.0.1') ? s.public_ip : preferredIp);
+      if (nodeIp) curlTargets.push(`http://${nodeIp}:${port}/`);
+    }
+  }
+  const uniqueCurlTargets = [...new Set(curlTargets)];
+
+  const script = `#!/usr/bin/env bash
+set -e
+HUB_URL="\${1:-${hubUrl}}"
+COUNT="\${2:-${count}}"
+
+echo "=========================================================="
+echo " 📱 ServerPulse Termux Multi-Server Authorized Tester"
+echo " Hub: $HUB_URL | Requests/Target: $COUNT"
+echo " Policy: Probe eksternal pihak ketiga otomatis dilewati."
+echo "=========================================================="
+
+if command -v python3 >/dev/null 2>&1; then
+  TESTER_PY="\${TMPDIR:-/tmp}/sp_termux_tester.py"
+  curl -sSL "$HUB_URL/agent/termux_fleet_tester.py" -o "$TESTER_PY"
+  exec python3 "$TESTER_PY" --hub "$HUB_URL" --count "$COUNT" --concurrency ${concurrency} --recovery-wait ${recoveryWait}
+fi
+
+UA="Mozilla/5.0 (Linux; Android 14; Termux Mobile) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36"
+TARGETS=(
+${uniqueCurlTargets.map(u => `  "${u}"`).join('\n')}
+)
+if [ \${#TARGETS[@]} -eq 0 ]; then
+  TARGETS=("$HUB_URL/api/target")
+fi
+
+for TARGET_URL in "\${TARGETS[@]}"; do
+  echo ""
+  echo "--- Menguji: $TARGET_URL ($COUNT req) ---"
+  OK=0; BLK=0; ERR=0
+  for i in $(seq 1 "$COUNT"); do
+    CODE=$(curl -s -o /dev/null -w "%{http_code}" -A "$UA" --max-time 4 "$TARGET_URL" || echo 000)
+    if [ "$CODE" = "200" ] || [ "$CODE" = "201" ]; then OK=$((OK+1));
+    elif [ "$CODE" = "429" ] || [ "$CODE" = "503" ]; then BLK=$((BLK+1));
+    else ERR=$((ERR+1)); fi
+    printf "\\r  [%s/%s] 200 OK: %s | 429 Mitigasi: %s | Err: %s" "$i" "$COUNT" "$OK" "$BLK" "$ERR"
+    sleep 0.08
+  done
+  echo ""
+done
+echo ""
+echo "✅ Pengujian Termux selesai! Pantau Dashboard Cyber-SOC (#tab-fleet) untuk hasil real-time."
+`;
+  res.setHeader('Content-Type', 'text/x-shellscript');
+  res.send(script);
+}));
 
 // Zero-install attack script for any Windows 10/11 PC (PowerShell native, no Python required)
 app.get('/attack.ps1', (req, res) => {
@@ -2222,7 +2306,8 @@ function startBackgroundObserver() {
 // ----------------------------------------------------
 app.get('/api/tailscale/status', (req, res) => {
   const status = TailscaleBridge.getStatus();
-  res.json({ success: true, ...status });
+  const lanDashboardUrl = (status.lan_ips && status.lan_ips[0]) ? `http://${status.lan_ips[0]}:${PORT}` : null;
+  res.json({ success: true, lan_dashboard_url: lanDashboardUrl, ...status });
 });
 
 // Express JSON error handler

@@ -2110,12 +2110,14 @@ function escapeHtml(text) {
 // TAILSCALE MESH STATUS & COPY HELPERS
 // -------------------------------------------------------------------
 let currentTailscaleIp = '100.79.15.102';
+let currentLanDashboardUrl = '';
 
 async function initTailscaleStatus() {
   try {
     const res = await fetch(apiUrl('/api/tailscale/status'));
     if (res.ok) {
       const data = await res.json();
+      if (data.lan_dashboard_url) currentLanDashboardUrl = data.lan_dashboard_url;
       const badge = document.getElementById('tailscale-mesh-badge');
       const ipDisplay = document.getElementById('tailscale-ip-display');
       if (data.ip) {
@@ -2129,6 +2131,51 @@ async function initTailscaleStatus() {
   } catch (e) {
     // Non-critical mesh status query
   }
+}
+
+function openTermuxTesterModal() {
+  const modal = document.getElementById('modal-termux-tester');
+  if (!modal) return;
+  const fallbackOrigin = window.location.origin;
+  const lanBase = (currentLanDashboardUrl || fallbackOrigin).replace(/\/+$/, '');
+  const tsBase = currentTailscaleIp ? `http://${currentTailscaleIp}:3000` : '';
+
+  const lanEl = document.getElementById('cmd-termux-lan');
+  if (lanEl) lanEl.textContent = `curl -sSL "${lanBase}/attack-fleet.sh" | bash`;
+
+  const tsWrap = document.getElementById('termux-ts-wrap');
+  const tsEl = document.getElementById('cmd-termux-ts');
+  if (tsBase && tsEl) {
+    tsEl.textContent = `curl -sSL "${tsBase}/attack-fleet.sh" | bash`;
+    if (tsWrap) tsWrap.classList.remove('hidden');
+  } else if (tsWrap) {
+    tsWrap.classList.add('hidden');
+  }
+
+  const previewEl = document.getElementById('termux-targets-preview');
+  if (previewEl) {
+    const servers = state.serversList || [];
+    const lines = [];
+    servers.forEach(s => {
+      if (s.type === 'probe') {
+        lines.push(`<div class="flex items-center justify-between bg-slate-900/60 px-2.5 py-1.5 rounded-lg text-slate-400"><span>⏭️ ${safeHtml(s.name)} (${safeHtml(s.target || '-')})</span><span class="text-amber-400">DILEWATI (Probe Eksternal)</span></div>`);
+      } else if (s.id === 'local-host') {
+        lines.push(`<div class="flex items-center justify-between bg-emerald-950/30 border border-emerald-800/40 px-2.5 py-1.5 rounded-lg text-emerald-300"><span>🎯 ${safeHtml(s.name)} (${safeHtml(lanBase)}/api/target &amp; :80)</span><span>SAH DIUJI</span></div>`);
+      } else {
+        const port = s.os_info?.target_port || 8080;
+        const ip = s.private_ip || ((s.public_ip && s.public_ip !== '127.0.0.1') ? s.public_ip : (new URL(lanBase).hostname));
+        lines.push(`<div class="flex items-center justify-between bg-cyan-950/30 border border-cyan-800/40 px-2.5 py-1.5 rounded-lg text-cyan-300"><span>🎯 [${safeHtml(s.company_name || 'Tenant')}] ${safeHtml(s.name)} (http://${safeHtml(ip)}:${port}/)</span><span>SAH DIUJI</span></div>`);
+      }
+    });
+    previewEl.innerHTML = lines.join('') || '<div class="text-slate-500">Belum ada server terdaftar.</div>';
+  }
+
+  modal.classList.remove('hidden');
+}
+
+function closeTermuxTesterModal() {
+  const modal = document.getElementById('modal-termux-tester');
+  if (modal) modal.classList.add('hidden');
 }
 
 function copyTailscaleIp() {
