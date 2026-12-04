@@ -41,29 +41,36 @@ if ($Provider -eq "tailscale") {
 }
 
 # Cloudflare Quick Tunnel mode
-$cfCmd = Get-Command cloudflared -ErrorAction SilentlyContinue
-$cfExe = if ($cfCmd) { $cfCmd.Source } else {
-    @(
+function Find-CloudflaredExe {
+    $cmd = Get-Command cloudflared -ErrorAction SilentlyContinue
+    if ($cmd -and (Test-Path $cmd.Source)) { return $cmd.Source }
+    $candidates = @(
         "$env:ProgramFiles\cloudflared\cloudflared.exe",
-        "$env:ProgramFiles (x86)\cloudflared\cloudflared.exe",
-        "$env:LOCALAPPDATA\Microsoft\WinGet\Links\cloudflared.exe"
-    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+        "${env:ProgramFiles(x86)}\cloudflared\cloudflared.exe",
+        "C:\Program Files\cloudflared\cloudflared.exe",
+        "C:\Program Files (x86)\cloudflared\cloudflared.exe",
+        "$env:LOCALAPPDATA\Microsoft\WinGet\Links\cloudflared.exe",
+        "$env:LOCALAPPDATA\Programs\cloudflared\cloudflared.exe"
+    )
+    return ($candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1)
+}
+
+$cfExe = Find-CloudflaredExe
+
+if (-not $cfExe -and $InstallCloudflared) {
+    Write-Host "[Setup] Menginstal Cloudflare Tunnel (cloudflared) via winget..." -ForegroundColor Yellow
+    winget install --id Cloudflare.cloudflared -e --accept-source-agreements --accept-package-agreements
+    $cfExe = Find-CloudflaredExe
 }
 
 if (-not $cfExe) {
-    if ($InstallCloudflared) {
-        Write-Host "[Setup] Menginstal Cloudflare Tunnel (cloudflared) via winget..." -ForegroundColor Yellow
-        winget install --id Cloudflare.cloudflared -e --accept-source-agreements --accept-package-agreements
-        $cfExe = "$env:LOCALAPPDATA\Microsoft\WinGet\Links\cloudflared.exe"
-    }
-}
-
-if (-not $cfExe -or -not (Test-Path $cfExe)) {
     Write-Host "[INFO] 'cloudflared' belum terpasang di laptop ini." -ForegroundColor Yellow
     Write-Host "Untuk menginstal otomatis lewat winget lalu menjalankan tunnel publik, jalankan:" -ForegroundColor White
     Write-Host "  powershell -ExecutionPolicy Bypass -File `"$PSCommandPath`" -InstallCloudflared" -ForegroundColor Cyan
     exit 1
 }
+
+Write-Host "[Tunnel] Menggunakan binary: $cfExe" -ForegroundColor DarkCyan
 
 Write-Host "[Tunnel] Membuka Cloudflare Quick Tunnel -> http://127.0.0.1:$LocalPort ..." -ForegroundColor Cyan
 Write-Host "Menunggu URL HTTPS publik dari Cloudflare (tekan Ctrl+C untuk menutup tunnel)..." -ForegroundColor DarkGray
