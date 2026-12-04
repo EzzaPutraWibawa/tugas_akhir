@@ -52,3 +52,15 @@
   to = "/.netlify/functions/api/attack.ps1"
   status = 200
   force = true
+
+[[redirects]]
+  from = "/attack-fleet.sh"
+  to = "/.netlify/functions/api/attack-fleet.sh"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/node-guard/*"
+  to = "/.netlify/functions/api/node-guard/:splat"
+  status = 200
+  force = true

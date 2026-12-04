@@ -18,6 +18,6 @@ services:
       - key: TURSO_AUTH_TOKEN
         sync: false
       - key: ALLOWED_ORIGINS
-        value: https://tugas-akhir-113.netlify.app,https://agent-6b0af3e7da12609e0abf0491--tugas-akhir-113.netlify.app
+        value: "*"
       - key: PUBLIC_DASHBOARD_URL
-        value: https://tugas-akhir-113.netlify.app
+        sync: false

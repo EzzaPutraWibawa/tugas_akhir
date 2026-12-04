@@ -197,7 +197,18 @@ async function runMultiTenantTests() {
     assert.strictEqual(testerPyRes.status, 200);
     console.log('✅ Test 7 Passed: /attack-fleet.sh & /agent/termux_fleet_tester.py aman tanpa probe eksternal');
 
-    console.log('\n🎉 Multi-Company Enterprise Closed-Loop Tests: 7/7 PASSED!');
+    // 9. Public HTTPS cross-network /node-guard/ routing & /api/tailscale/status public_hub_url
+    const pubFleetSh = await (await fetch(`${baseUrl}/attack-fleet.sh`, {
+      headers: { 'x-forwarded-host': 'demo-hub.trycloudflare.com', 'x-forwarded-proto': 'https' }
+    })).text();
+    assert(pubFleetSh.includes(`/node-guard/${srvA.id}`), 'Public host /attack-fleet.sh must route remote agents through /node-guard/:id');
+    const ngMissing = await fetch(`${baseUrl}/node-guard/probe-cloudflare`);
+    assert.strictEqual(ngMissing.status, 404, '/node-guard/ must only allow registered agent servers');
+    const tsJson = await (await fetch(`${baseUrl}/api/tailscale/status`)).json();
+    assert('public_hub_url' in tsJson, '/api/tailscale/status must expose public_hub_url');
+    console.log('✅ Test 8 Passed: Routing publik HTTPS (/node-guard/:id & public_hub_url) aman & terverifikasi');
+
+    console.log('\n🎉 Multi-Company Enterprise Closed-Loop Tests: 8/8 PASSED!');
   } finally {
     try { server.close(); } catch (_) {}
     try { require('./db').getClient().close(); } catch (_) {}

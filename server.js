@@ -466,7 +466,8 @@ app.get('/api/stats/overview', asyncHandler(async (req, res) => {
 
 // Helper: Build Hub base URL from incoming request
 function getHubBaseUrl(req) {
-  const host = req.get('host');
+  const rawHost = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3000';
+  const host = String(rawHost).split(',')[0].trim();
   const proto = req.headers['x-forwarded-proto'] || req.protocol;
   return `${proto}://${host}`;
 }
@@ -1833,6 +1834,20 @@ app.all('/api/target', asyncHandler(async (req, res) => {
   });
 }));
 
+// Safety check: strictly identify RFC1918 LAN, Tailscale CGNAT (100.64.0.0/10), or loopback hosts
+function isPrivateOrMeshHost(rawHost) {
+  if (!rawHost) return false;
+  const h = String(rawHost).trim().toLowerCase().split(':')[0];
+  if (h === 'localhost' || h === '::1' || h.startsWith('127.')) return true;
+  const parts = h.split('.').map(Number);
+  if (parts.length !== 4 || parts.some(n => Number.isNaN(n) || n < 0 || n > 255)) return false;
+  if (parts[0] === 10) return true;
+  if (parts[0] === 192 && parts[1] === 168) return true;
+  if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+  if (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) return true;
+  return false;
+}
+
 // Expose agent.py, portable_worker.py, and termux_fleet_tester.py for remote download
 app.get('/agent/agent.py', (req, res) => {
   res.sendFile(path.join(__dirname, 'agent', 'agent.py'));
@@ -1894,9 +1909,62 @@ echo "Selesai! Cek dashboard Cyber-SOC untuk melihat IP & perangkat Anda tercata
   res.send(script);
 });
 
+// Cross-Network Reverse Proxy Gateway to self-owned LAN/Tailscale Agent Guard ports (allows public tunnel / external 4G devices to test each server individually)
+app.all('/node-guard/:serverId', asyncHandler(async (req, res) => {
+  const srv = await DB.getServerById(req.params.serverId);
+  if (!srv || srv.type !== 'agent') {
+    return res.status(404).json({ error: 'Node agent tidak ditemukan' });
+  }
+
+  let guardPort = 8080;
+  try {
+    const osObj = srv.os_info ? JSON.parse(srv.os_info) : {};
+    if (osObj && parseInt(osObj.target_port, 10) > 0) guardPort = parseInt(osObj.target_port, 10);
+  } catch (_) {}
+
+  const candidateHost = isPrivateOrMeshHost(srv.private_ip)
+    ? srv.private_ip
+    : (isPrivateOrMeshHost(srv.public_ip) ? srv.public_ip : '127.0.0.1');
+
+  if (!isPrivateOrMeshHost(candidateHost)) {
+    return res.status(403).json({ error: 'Host agent di luar jaringan privat tidak diizinkan' });
+  }
+
+  const clientIp = extractClientIp(req);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4000);
+  try {
+    const upstream = await fetch(`http://${candidateHost}:${guardPort}/`, {
+      method: req.method,
+      headers: {
+        'x-forwarded-for': clientIp,
+        'x-real-ip': clientIp,
+        'user-agent': req.headers['user-agent'] || 'HTTP Client'
+      },
+      signal: ctrl.signal
+    });
+    clearTimeout(timer);
+    const retryAfter = upstream.headers.get('retry-after');
+    if (retryAfter) res.setHeader('Retry-After', retryAfter);
+    const bodyText = await upstream.text();
+    try {
+      return res.status(upstream.status).json(JSON.parse(bodyText));
+    } catch (_) {
+      return res.status(upstream.status).send(bodyText);
+    }
+  } catch (err) {
+    clearTimeout(timer);
+    return res.status(502).json({
+      success: false,
+      error: `Agent node ${srv.name} (:${guardPort}) tidak terjangkau dari Hub`,
+      details: err.message
+    });
+  }
+}));
+
 // Termux Multi-Server Authorized Tester (auto-discovers self-owned agent/hub targets, skips 3rd-party probes)
 app.get('/attack-fleet.sh', asyncHandler(async (req, res) => {
-  const hostHdr = req.get('host') || 'localhost:3000';
+  const hostHdr = String(req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3000').split(',')[0].trim();
   const proto = req.headers['x-forwarded-proto'] || req.protocol;
   const tsStatus = TailscaleBridge.getStatus();
   const preferredIp = (tsStatus.lan_ips && tsStatus.lan_ips[0]) || tsStatus.ip || '';
@@ -1904,6 +1972,7 @@ app.get('/attack-fleet.sh', asyncHandler(async (req, res) => {
     ? `${preferredIp}:${PORT}`
     : hostHdr;
   const hubUrl = `${proto}://${rawHost}`;
+  const viaPublicDomain = !isPrivateOrMeshHost(rawHost);
   const count = Math.min(200, Math.max(15, parseInt(req.query.count, 10) || 30));
   const concurrency = Math.min(20, Math.max(1, parseInt(req.query.concurrency, 10) || 6));
   const recoveryWait = Math.min(120, Math.max(0, parseInt(req.query.recovery_wait, 10) || 0));
@@ -1916,13 +1985,17 @@ app.get('/attack-fleet.sh', asyncHandler(async (req, res) => {
     if (s.id === 'local-host') {
       curlTargets.push(`${hubUrl}/api/target`);
     } else if (s.type === 'agent') {
-      let port = 8080;
-      try {
-        const osObj = s.os_info ? JSON.parse(s.os_info) : {};
-        if (osObj && parseInt(osObj.target_port, 10) > 0) port = parseInt(osObj.target_port, 10);
-      } catch (_) {}
-      const nodeIp = s.private_ip || ((s.public_ip && s.public_ip !== '127.0.0.1') ? s.public_ip : preferredIp);
-      if (nodeIp) curlTargets.push(`http://${nodeIp}:${port}/`);
+      if (viaPublicDomain) {
+        curlTargets.push(`${hubUrl}/node-guard/${s.id}`);
+      } else {
+        let port = 8080;
+        try {
+          const osObj = s.os_info ? JSON.parse(s.os_info) : {};
+          if (osObj && parseInt(osObj.target_port, 10) > 0) port = parseInt(osObj.target_port, 10);
+        } catch (_) {}
+        const nodeIp = s.private_ip || ((s.public_ip && s.public_ip !== '127.0.0.1') ? s.public_ip : preferredIp);
+        if (nodeIp) curlTargets.push(`http://${nodeIp}:${port}/`);
+      }
     }
   }
   const uniqueCurlTargets = [...new Set(curlTargets)];
@@ -2303,11 +2376,19 @@ function startBackgroundObserver() {
 // ----------------------------------------------------
 // TAILSCALE MESH STATUS & INGRESS BRIDGE API
 // ----------------------------------------------------
-app.get('/api/tailscale/status', (req, res) => {
+app.get('/api/tailscale/status', asyncHandler(async (req, res) => {
   const status = TailscaleBridge.getStatus();
   const lanDashboardUrl = (status.lan_ips && status.lan_ips[0]) ? `http://${status.lan_ips[0]}:${PORT}` : null;
-  res.json({ success: true, lan_dashboard_url: lanDashboardUrl, ...status });
-});
+  let publicHubUrl = null;
+  try {
+    const settings = await DB.getSettings();
+    const rawPub = (settings.public_tunnel_url || process.env.PUBLIC_DASHBOARD_URL || '').trim();
+    if (rawPub && !rawPub.includes('localhost') && !rawPub.includes('127.0.0.1')) {
+      publicHubUrl = rawPub.replace(/\/+$/, '');
+    }
+  } catch (_) {}
+  res.json({ success: true, lan_dashboard_url: lanDashboardUrl, public_hub_url: publicHubUrl, ...status });
+}));
 
 // Express JSON error handler
 app.use((err, req, res, next) => {

@@ -2111,6 +2111,7 @@ function escapeHtml(text) {
 // -------------------------------------------------------------------
 let currentTailscaleIp = '100.79.15.102';
 let currentLanDashboardUrl = '';
+let currentPublicHubUrl = '';
 
 async function initTailscaleStatus() {
   try {
@@ -2118,6 +2119,7 @@ async function initTailscaleStatus() {
     if (res.ok) {
       const data = await res.json();
       if (data.lan_dashboard_url) currentLanDashboardUrl = data.lan_dashboard_url;
+      if (data.public_hub_url) currentPublicHubUrl = data.public_hub_url;
       const badge = document.getElementById('tailscale-mesh-badge');
       const ipDisplay = document.getElementById('tailscale-ip-display');
       if (data.ip) {
@@ -2137,8 +2139,22 @@ function openTermuxTesterModal() {
   const modal = document.getElementById('modal-termux-tester');
   if (!modal) return;
   const fallbackOrigin = window.location.origin;
+  const isOriginPublic = !/^(localhost|127\.0\.0\.1|192\.168\.|10\.|100\.|172\.)/i.test(window.location.hostname || '');
+  const pubBase = (isOriginPublic ? fallbackOrigin : currentPublicHubUrl).replace(/\/+$/, '');
   const lanBase = (currentLanDashboardUrl || fallbackOrigin).replace(/\/+$/, '');
   const tsBase = currentTailscaleIp ? `http://${currentTailscaleIp}:3000` : '';
+
+  const pubWrap = document.getElementById('termux-pub-wrap');
+  const pubHint = document.getElementById('termux-pub-hint');
+  const pubEl = document.getElementById('cmd-termux-pub');
+  if (pubBase && pubEl) {
+    pubEl.textContent = `curl -sSL "${pubBase}/attack-fleet.sh" | bash`;
+    if (pubWrap) pubWrap.classList.remove('hidden');
+    if (pubHint) pubHint.classList.add('hidden');
+  } else {
+    if (pubWrap) pubWrap.classList.add('hidden');
+    if (pubHint) pubHint.classList.remove('hidden');
+  }
 
   const lanEl = document.getElementById('cmd-termux-lan');
   if (lanEl) lanEl.textContent = `curl -sSL "${lanBase}/attack-fleet.sh" | bash`;

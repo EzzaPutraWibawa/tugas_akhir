@@ -1424,6 +1424,16 @@
       </div>
 
       <div class="space-y-2.5 bg-[#070b14] border border-slate-800 rounded-2xl p-4">
+        <div id="termux-pub-wrap" class="hidden">
+          <div class="flex items-center justify-between text-[11px] text-emerald-300 mb-1">
+            <span>0. Jalur Publik HTTPS (Beda Jaringan / 4G Operator Lain, Tanpa Localhost)</span>
+            <button type="button" onclick="copyTextCommand('cmd-termux-pub')" class="text-emerald-400 hover:text-emerald-300 font-semibold"><i class="fa-regular fa-copy"></i> Salin</button>
+          </div>
+          <code id="cmd-termux-pub" class="block text-[11px] font-mono bg-emerald-950/30 border border-emerald-700/50 text-emerald-300 p-2.5 rounded-xl break-all"></code>
+        </div>
+        <div id="termux-pub-hint" class="text-[11px] text-slate-400 bg-slate-900/70 border border-slate-800 rounded-xl p-2.5">
+          🌐 <strong>Ingin URL publik <code>https://...</code> untuk device &amp; jaringan apa pun?</strong> Jalankan <code>start-public-tunnel.ps1 -InstallCloudflared</code> di PowerShell laptop, atau deploy ke Render lewat <code>render.yaml</code>.
+        </div>
         <div>
           <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
             <span>1. Melalui Wi-Fi / LAN yang Sama (Salin &amp; Tempel ke Termux HP)</span>

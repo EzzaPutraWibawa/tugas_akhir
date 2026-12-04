@@ -70,9 +70,9 @@ def is_authorized_target(url: str, allowed_hub_hosts: set[str] | None = None) ->
         return True, "localhost/mDNS"
 
     if allowed_hub_hosts and host in allowed_hub_hosts:
-        # Allow explicit Hub /api/target only (never arbitrary paths on external domains)
-        if parsed.path.startswith("/api/target") or is_private_or_mesh_ip(host):
-            return True, "Hub self-test endpoint"
+        # Allow explicit Hub self-test and managed node-guard proxy endpoints on the Hub
+        if parsed.path.startswith("/api/target") or parsed.path.startswith("/node-guard/") or is_private_or_mesh_ip(host):
+            return True, "Hub self-test / node-guard endpoint"
 
     if is_private_or_mesh_ip(host):
         return True, "Private LAN / Tailscale Mesh IP"
@@ -105,6 +105,8 @@ def discover_hub_targets(hub_url: str, hub_host: str) -> tuple[list[dict], list[
         print(f"[WARN] Tidak bisa membaca /api/servers dari {hub_base}: {exc}")
         servers = []
 
+    hub_is_public = bool(host_only) and (not is_private_or_mesh_ip(host_only)) and host_only.lower() not in ("localhost", "localhost.localdomain")
+
     for srv in servers:
         sid = srv.get("id", "")
         sname = srv.get("name", sid)
@@ -129,7 +131,7 @@ def discover_hub_targets(hub_url: str, hub_host: str) -> tuple[list[dict], list[
                     "company": comp,
                     "url": candidate
                 })
-            # Include Nginx / LAN Bridge port 80 only if it actually serves HTTP 200 (WSL Nginx alive)
+            # Include Nginx / LAN Bridge port 80 only when called from LAN/Tailscale and HTTP responds cleanly
             if host_only and is_private_or_mesh_ip(host_only):
                 bridge_url = f"http://{host_only}:80/"
                 probe_code, _ = send_single_request(bridge_url, timeout=1.0)
@@ -142,7 +144,7 @@ def discover_hub_targets(hub_url: str, hub_host: str) -> tuple[list[dict], list[
                     })
             continue
 
-        # Remote agent node: use its reported LAN/public IP or explicit target_port (:8080 default)
+        # Remote agent node: route through Hub /node-guard/<id> when Hub is accessed via public HTTPS tunnel/cloud
         if stype == "agent":
             os_info = srv.get("os_info") or {}
             guard_port = int(os_info.get("target_port") or 8080) if isinstance(os_info, dict) else 8080
@@ -150,19 +152,22 @@ def discover_hub_targets(hub_url: str, hub_host: str) -> tuple[list[dict], list[
                 skipped.append({"id": sid, "name": sname, "reason": "Target guard port dinonaktifkan"})
                 continue
 
-            node_ip = srv.get("private_ip") or ""
-            if not node_ip or not is_private_or_mesh_ip(node_ip):
-                pub = srv.get("public_ip") or ""
-                node_ip = host_only if (pub in ("", "127.0.0.1") and host_only) else pub
-
-            raw_target = (srv.get("target") or "").strip()
-            if raw_target.startswith("http"):
-                candidate = raw_target
-            elif node_ip:
-                candidate = f"http://{node_ip}:{guard_port}/"
+            if hub_is_public:
+                candidate = f"{hub_base}/node-guard/{sid}"
             else:
-                skipped.append({"id": sid, "name": sname, "reason": "IP node belum terdaftar"})
-                continue
+                node_ip = srv.get("private_ip") or ""
+                if not node_ip or not is_private_or_mesh_ip(node_ip):
+                    pub = srv.get("public_ip") or ""
+                    node_ip = host_only if (pub in ("", "127.0.0.1") and host_only) else pub
+
+                raw_target = (srv.get("target") or "").strip()
+                if raw_target.startswith("http"):
+                    candidate = raw_target
+                elif node_ip:
+                    candidate = f"http://{node_ip}:{guard_port}/"
+                else:
+                    skipped.append({"id": sid, "name": sname, "reason": "IP node belum terdaftar"})
+                    continue
 
             ok, why = is_authorized_target(candidate, allowed_hosts)
             if ok:
