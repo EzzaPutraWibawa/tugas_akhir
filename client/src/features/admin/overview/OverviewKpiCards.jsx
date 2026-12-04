@@ -10,6 +10,7 @@ export function OverviewKpiCards({ telemetry, servers }) {
   const ramTotal = Number(telemetry?.ram?.total_gb || 0);
   const rxKbps = Number(telemetry?.net?.rx_kbps || 0);
   const txKbps = Number(telemetry?.net?.tx_kbps || 0);
+  const hasLiveTelemetry = Boolean(telemetry?.online || ramTotal > 0);
 
   const totalSrv = servers.length;
   const onlineSrv = servers.filter((s) => s.status === 'online').length;
@@ -28,9 +29,12 @@ export function OverviewKpiCards({ telemetry, servers }) {
         <div className="min-w-0">
           <div className="text-xs font-medium text-slate-500 truncate">CPU Load</div>
           <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
-            {cpuTotal}<span className="text-sm font-medium text-slate-500 ml-0.5">%</span>
+            {hasLiveTelemetry ? cpuTotal : '--'}
+            {hasLiveTelemetry && <span className="text-sm font-medium text-slate-500 ml-0.5">%</span>}
           </div>
-          <div className="text-[11px] text-slate-400 mt-1 truncate">User space: {cpuUser}%</div>
+          <div className="text-[11px] text-slate-400 mt-1 truncate">
+            {hasLiveTelemetry ? `User space: ${cpuUser}%` : 'Menunggu telemetri...'}
+          </div>
         </div>
         <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-rose-50 border border-rose-100 flex items-center justify-center shrink-0">
           <Cpu className="w-5 h-5 text-rose-500" />
@@ -41,10 +45,11 @@ export function OverviewKpiCards({ telemetry, servers }) {
         <div className="min-w-0">
           <div className="text-xs font-medium text-slate-500 truncate">Memory RAM</div>
           <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
-            {ramPct}<span className="text-sm font-medium text-slate-500 ml-0.5">%</span>
+            {hasLiveTelemetry && ramTotal > 0 ? ramPct : '--'}
+            {hasLiveTelemetry && ramTotal > 0 && <span className="text-sm font-medium text-slate-500 ml-0.5">%</span>}
           </div>
           <div className="text-[11px] text-slate-400 mt-1 truncate">
-            {ramUsed} / {ramTotal} GB
+            {hasLiveTelemetry && ramTotal > 0 ? `${ramUsed} / ${ramTotal} GB` : 'Menunggu telemetri...'}
           </div>
         </div>
         <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
@@ -56,10 +61,10 @@ export function OverviewKpiCards({ telemetry, servers }) {
         <div className="min-w-0">
           <div className="text-xs font-medium text-slate-500 truncate">Network I/O</div>
           <div className="text-lg sm:text-2xl font-bold text-slate-900 mt-1 truncate">
-            {formatKbps(rxKbps + txKbps)}
+            {hasLiveTelemetry ? formatKbps(rxKbps + txKbps) : '--'}
           </div>
           <div className="text-[11px] text-slate-400 mt-1 truncate">
-            RX {Math.round(rxKbps)} / TX {Math.round(txKbps)}
+            {hasLiveTelemetry ? `RX ${Math.round(rxKbps)} / TX ${Math.round(txKbps)}` : 'Menunggu telemetri...'}
           </div>
         </div>
         <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">

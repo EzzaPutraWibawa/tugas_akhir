@@ -3,6 +3,7 @@ const { NetdataClient } = require('./client');
 const {
   buildOfflineHostInfo,
   buildOfflineTelemetry,
+  pickLatestValidRow,
   mapNetdataMetrics,
   classifyAlarm,
   readRemoteAgentHostInfo,
@@ -48,13 +49,19 @@ class NetdataService extends NetdataClient {
     if (!isRemoteAgentOnly) {
       try {
         const settled = await Promise.allSettled([
-          this.fetchWithTimeout('/api/v1/data?chart=system.cpu&after=-5&points=1', this.timeoutMs, serverId),
-          this.fetchWithTimeout('/api/v1/data?chart=system.ram&after=-5&points=1', this.timeoutMs, serverId),
-          this.fetchWithTimeout('/api/v1/data?chart=system.net&after=-5&points=1', this.timeoutMs, serverId),
+          this.fetchWithTimeout('/api/v1/data?chart=system.cpu&after=-15&points=3', this.timeoutMs, serverId),
+          this.fetchWithTimeout('/api/v1/data?chart=system.ram&after=-15&points=3', this.timeoutMs, serverId),
+          this.fetchWithTimeout('/api/v1/data?chart=system.net&after=-15&points=3', this.timeoutMs, serverId),
           this.fetchWithTimeout('/api/v1/alarms?active', this.timeoutMs, serverId)
         ]);
-        if (settled.some((r) => r.status === 'fulfilled')) {
-          return mapNetdataMetrics(settled[0], settled[1], settled[2], settled[3]);
+        const hasCpu = settled[0].status === 'fulfilled' && Boolean(pickLatestValidRow(settled[0].value));
+        const hasRam = settled[1].status === 'fulfilled' && Boolean(pickLatestValidRow(settled[1].value));
+        const hasNet = settled[2].status === 'fulfilled' && Boolean(pickLatestValidRow(settled[2].value));
+        if (hasCpu || hasRam || hasNet) {
+          const fallbackTelemetry = (!hasCpu || !hasRam || !hasNet)
+            ? await readRemoteAgentTelemetry(this, serverId)
+            : null;
+          return mapNetdataMetrics(settled[0], settled[1], settled[2], settled[3], fallbackTelemetry);
         }
       } catch (_) {}
     }

@@ -30,38 +30,61 @@ function buildOfflineTelemetry() {
   };
 }
 
-function mapNetdataMetrics(cpuData, ramData, netData, alarmsData) {
-  let cpu = { total: 0, user: 0, system: 0, softirq: 0 };
-  if (cpuData.status === 'fulfilled' && cpuData.value.data?.[0]) {
-    const valMap = {};
-    cpuData.value.labels.forEach((l, i) => { valMap[l] = cpuData.value.data[0][i] || 0; });
+function pickLatestValidRow(payload) {
+  if (!payload || !Array.isArray(payload.labels) || !Array.isArray(payload.data)) {
+    return null;
+  }
+  return payload.data.find(
+    (row) => Array.isArray(row) && row.length > 1 && row.slice(1).some((v) => v !== null && v !== undefined && Number.isFinite(Number(v)))
+  ) || null;
+}
+
+function buildValueMap(labels, row) {
+  const valMap = {};
+  labels.forEach((l, i) => {
+    const num = Number(row[i]);
+    valMap[l] = Number.isFinite(num) ? num : 0;
+  });
+  return valMap;
+}
+
+function mapNetdataMetrics(cpuData, ramData, netData, alarmsData, fallbackTelemetry = null) {
+  const cpuPayload = cpuData?.status === 'fulfilled' ? cpuData.value : null;
+  const cpuRow = pickLatestValidRow(cpuPayload);
+  let cpu = fallbackTelemetry?.cpu || { total: 0, user: 0, system: 0, softirq: 0 };
+  if (cpuRow) {
+    const valMap = buildValueMap(cpuPayload.labels, cpuRow);
     const user = Math.round((valMap.user || 0) * 10) / 10;
     const system = Math.round((valMap.system || 0) * 10) / 10;
     const softirq = Math.round((valMap.softirq || 0) * 10) / 10;
     cpu = { total: Math.min(100, Math.round((user + system + softirq) * 10) / 10), user, system, softirq };
   }
 
-  let ram = { percent: 0, used_gb: 0, total_gb: 0, free_gb: 0 };
-  if (ramData.status === 'fulfilled' && ramData.value.data?.[0]) {
-    const valMap = {};
-    ramData.value.labels.forEach((l, i) => { valMap[l] = ramData.value.data[0][i] || 0; });
+  const ramPayload = ramData?.status === 'fulfilled' ? ramData.value : null;
+  const ramRow = pickLatestValidRow(ramPayload);
+  let ram = fallbackTelemetry?.ram || { percent: 0, used_gb: 0, total_gb: 0, free_gb: 0 };
+  if (ramRow) {
+    const valMap = buildValueMap(ramPayload.labels, ramRow);
     const usedMb = valMap.used || 0;
     const freeMb = valMap.free || 0;
     const cachedMb = valMap.cached || 0;
     const buffersMb = valMap.buffers || 0;
     const totalMb = usedMb + freeMb + cachedMb + buffersMb;
-    ram = {
-      percent: totalMb > 0 ? Math.min(100, Math.round(((usedMb + cachedMb) / totalMb) * 1000) / 10) : 0,
-      used_gb: Math.round(((usedMb + cachedMb) / 1024) * 10) / 10,
-      total_gb: Math.round((totalMb / 1024) * 10) / 10,
-      free_gb: Math.round((freeMb / 1024) * 10) / 10
-    };
+    if (totalMb > 0) {
+      ram = {
+        percent: Math.min(100, Math.round(((usedMb + cachedMb) / totalMb) * 1000) / 10),
+        used_gb: Math.round(((usedMb + cachedMb) / 1024) * 10) / 10,
+        total_gb: Math.round((totalMb / 1024) * 10) / 10,
+        free_gb: Math.round((freeMb / 1024) * 10) / 10
+      };
+    }
   }
 
-  let net = { rx_kbps: 0, tx_kbps: 0 };
-  if (netData.status === 'fulfilled' && netData.value.data?.[0]) {
-    const valMap = {};
-    netData.value.labels.forEach((l, i) => { valMap[l] = netData.value.data[0][i] || 0; });
+  const netPayload = netData?.status === 'fulfilled' ? netData.value : null;
+  const netRow = pickLatestValidRow(netPayload);
+  let net = fallbackTelemetry?.net || { rx_kbps: 0, tx_kbps: 0 };
+  if (netRow) {
+    const valMap = buildValueMap(netPayload.labels, netRow);
     net = {
       rx_kbps: Math.abs(Math.round((valMap.InOctets || valMap.received || 0) * 10) / 10),
       tx_kbps: Math.abs(Math.round((valMap.OutOctets || valMap.sent || 0) * 10) / 10)
@@ -188,6 +211,7 @@ async function readRemoteAgentTelemetry(client, serverId) {
 module.exports = {
   buildOfflineHostInfo,
   buildOfflineTelemetry,
+  pickLatestValidRow,
   mapNetdataMetrics,
   classifyAlarm,
   readRemoteAgentHostInfo,
