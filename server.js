@@ -12,6 +12,7 @@ if (fs.existsSync(envFilePath) && typeof process.loadEnvFile === 'function') {
 const DB = require('./repositories');
 const ProberService = require('./services/prober');
 const TailscaleBridge = require('./services/tailscale_bridge');
+const TelegramBot = require('./services/telegram_bot');
 const { seedInitialData } = require('./services/fleetService');
 const { startBackgroundObserver } = require('./services/ddosMonitorService');
 const { createCorsMiddleware, errorMiddleware } = require('./shared/middleware/errorMiddleware');
@@ -84,6 +85,7 @@ async function startServer() {
   if (process.env.ENABLE_BACKGROUND_WORKERS !== 'false') {
     prober.start(5000);
     startBackgroundObserver();
+    TelegramBot.startBot().catch(() => {});
   }
 
   await new Promise((resolve) => {

@@ -34,7 +34,24 @@ async function postMetrics(req, res) {
   });
   if (prevStatus !== 'online') {
     broadcast({ type: 'server_status', serverId: srv.id, status: 'online' });
+    if (prevStatus === 'offline') {
+      await DB.resolveIncident(srv.id, 'offline');
+      Notifier.sendAlert({
+        serverId: srv.id,
+        serverName: srv.name,
+        eventType: 'recovered',
+        message: 'Agent remote kembali online dan mengirimkan telemetri normal.'
+      }).catch(() => {});
+    }
   }
+
+  Notifier.checkResourceThresholds({
+    serverId: srv.id,
+    serverName: srv.name,
+    cpuPercent: metricsData.cpu_percent,
+    ramPercent: metricsData.memory_percent,
+    diskPercent: metricsData.disk_percent
+  }).catch(() => {});
 
   broadcast({
     type: 'metrics_update',

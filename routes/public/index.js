@@ -5,6 +5,7 @@ const publicAuthCtrl = require('../../controllers/public/publicAuthController');
 const targetGuardCtrl = require('../../controllers/public/targetGuardController');
 const nodeTelemetryCtrl = require('../../controllers/public/nodeTelemetryController');
 const scriptDeliveryCtrl = require('../../controllers/public/scriptDeliveryController');
+const adminSettingsCtrl = require('../../controllers/admin/adminSettingsController');
 
 const router = express.Router();
 
@@ -17,6 +18,7 @@ router.post('/api/auth/logout', asyncHandler(publicAuthCtrl.logout));
 router.all('/api/target', asyncHandler(targetGuardCtrl.handleCloudTarget));
 router.all('/node-guard/:serverId', asyncHandler(targetGuardCtrl.handleNodeGuard));
 router.post('/webhook', asyncHandler(targetGuardCtrl.handleWebhook));
+router.post('/api/telegram/webhook', asyncHandler(adminSettingsCtrl.handleTelegramWebhook));
 router.post('/api/ddos/telemetry', asyncHandler(targetGuardCtrl.ingestTelemetry));
 
 // Remote Node Agent Telemetry & Command Polling (Bearer Server Token)

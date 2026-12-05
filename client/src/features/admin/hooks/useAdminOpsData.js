@@ -7,6 +7,7 @@ export function useAdminOpsData(enabled, user, showToast, onUnauthorized) {
   const [settings, setSettings] = useState({});
   const [operators, setOperators] = useState([]);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [detectingChat, setDetectingChat] = useState(false);
 
   const fetchIncidents = useCallback(async () => {
     try {
@@ -80,6 +81,28 @@ export function useAdminOpsData(enabled, user, showToast, onUnauthorized) {
     }
   }, [onUnauthorized, showToast]);
 
+  const detectTelegramChat = useCallback(async (botToken) => {
+    setDetectingChat(true);
+    try {
+      const res = await authFetch('/api/alerts/telegram/detect-chat', {
+        method: 'POST',
+        body: JSON.stringify({ telegram_bot_token: botToken })
+      }, onUnauthorized);
+      const data = await res.json();
+      if (res.ok && data.chat_id) {
+        showToast?.('Chat ID Ditemukan', `Terhubung ke ${data.label || 'Telegram'} (${data.chat_id}). Klik Simpan Pengaturan.`, 'success');
+        return data.chat_id;
+      }
+      showToast?.('Chat ID Belum Ditemukan', data.error || 'Kirim /start ke bot Telegram di HP terlebih dahulu.', 'warning');
+      return null;
+    } catch (err) {
+      showToast?.('Error Deteksi Telegram', err.message, 'danger');
+      return null;
+    } finally {
+      setDetectingChat(false);
+    }
+  }, [onUnauthorized, showToast]);
+
   const createOperator = useCallback(async (payload) => {
     try {
       const res = await authFetch('/api/auth/users', {
@@ -119,9 +142,11 @@ export function useAdminOpsData(enabled, user, showToast, onUnauthorized) {
     settings,
     operators,
     savingSettings,
+    detectingChat,
     fetchIncidents,
     saveSettings,
     testAlerts,
+    detectTelegramChat,
     createOperator,
     deleteOperator
   };

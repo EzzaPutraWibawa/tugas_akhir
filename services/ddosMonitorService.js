@@ -98,6 +98,17 @@ async function handleManualAlarm(topAlarm, now) {
     attackers: capturedAttackers
   });
 
+  Notifier.sendDdosAlert({
+    incidentId,
+    serverName: 'node-nginx-wsl',
+    attackType: topAlarm.type,
+    level: topAlarm.level,
+    status: 'DETECTED',
+    attackersCount: capturedAttackers.length,
+    topIp: capturedAttackers[0]?.ip || null,
+    aiSummary: `Mode Manual aktif. Silakan aktifkan Mitigasi Level ${topAlarm.level} melalui dashboard atau perintah Telegram /mitigate ${topAlarm.level}.`
+  }).catch(() => {});
+
   broadcast({
     type: 'ddos_attack_detected',
     data: {

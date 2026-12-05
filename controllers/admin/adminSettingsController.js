@@ -2,6 +2,7 @@ const DB = require('../../repositories');
 const Notifier = require('../../services/notifier');
 const NetdataService = require('../../services/netdata');
 const TailscaleBridge = require('../../services/tailscale_bridge');
+const TelegramBot = require('../../services/telegram_bot');
 
 const PORT = process.env.PORT || 3000;
 
@@ -29,11 +30,23 @@ async function saveSettings(req, res) {
     }
   }
 
+  TelegramBot.reconfigure().catch(() => {});
   res.json({ message: 'Pengaturan berhasil disimpan', settings: await DB.getSettings() });
 }
 
 async function testAlert(req, res) {
   res.json(await Notifier.testNotification(req.body));
+}
+
+async function detectTelegramChat(req, res) {
+  const result = await TelegramBot.detectRecentChatId(req.body?.telegram_bot_token);
+  if (!result.success) return res.status(400).json(result);
+  res.json(result);
+}
+
+async function handleTelegramWebhook(req, res) {
+  await TelegramBot.processUpdate(req.body);
+  res.json({ ok: true });
 }
 
 async function getTailscaleStatus(req, res) {
@@ -76,5 +89,6 @@ async function getNetdataHistory(req, res) {
 }
 
 module.exports = {
-  getIncidents, getSettings, saveSettings, testAlert, getTailscaleStatus, getNetdataLive, getNetdataHistory
+  getIncidents, getSettings, saveSettings, testAlert, detectTelegramChat, handleTelegramWebhook,
+  getTailscaleStatus, getNetdataLive, getNetdataHistory
 };

@@ -93,6 +93,13 @@ async function checkLocalHost(server, cpuPercent, broadcast) {
 
   await DB.saveMetrics(metricsPayload);
   broadcast({ type: 'metrics_update', serverId: server.id, metrics: metricsPayload });
+  Notifier.checkResourceThresholds({
+    serverId: server.id,
+    serverName: server.name,
+    cpuPercent,
+    ramPercent: memPercent,
+    diskPercent
+  }).catch(() => {});
 }
 
 async function checkProbeServer(server, broadcast) {

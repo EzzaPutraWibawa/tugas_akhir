@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Bell, Cpu, Smartphone, Download } from 'lucide-react';
+import { Save, Bell, Cpu, Smartphone, Download, Search, MessageSquare } from 'lucide-react';
 import { OperatorManagerCard } from './OperatorManagerCard';
 
 export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
-  const { settings, operators, savingSettings, saveSettings, testAlerts, createOperator, deleteOperator } = opsData;
+  const { settings, operators, savingSettings, detectingChat, saveSettings, testAlerts, detectTelegramChat, createOperator, deleteOperator } = opsData;
   const [form, setForm] = useState({
     netdata_host: 'http://localhost:19999',
     alert_cpu_threshold: '85',
@@ -85,33 +85,60 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
               <Bell className="w-4 h-4 text-indigo-600" />
               <h3 className="text-sm font-bold text-slate-900">Telegram & Discord Alert Channels</h3>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] text-slate-500 mb-1">Telegram Bot Token</label>
-                <input type="text" value={form.telegram_bot_token} onChange={(e) => setForm({ ...form, telegram_bot_token: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
+                <input type="text" placeholder="123456:ABC..." value={form.telegram_bot_token} onChange={(e) => setForm({ ...form, telegram_bot_token: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
               </div>
               <div>
                 <label className="block text-[11px] text-slate-500 mb-1">Telegram Chat ID</label>
-                <input type="text" value={form.telegram_chat_id} onChange={(e) => setForm({ ...form, telegram_chat_id: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
+                <div className="flex gap-1.5">
+                  <input type="text" placeholder="mis. 987654321" value={form.telegram_chat_id} onChange={(e) => setForm({ ...form, telegram_chat_id: e.target.value })} className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
+                  <button
+                    type="button"
+                    disabled={detectingChat}
+                    onClick={async () => {
+                      const detected = await detectTelegramChat(form.telegram_bot_token);
+                      if (detected) setForm((prev) => ({ ...prev, telegram_chat_id: detected }));
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#ECEFFE] hover:bg-indigo-100 text-[#4348B5] font-semibold shrink-0 disabled:opacity-60"
+                    title="Ambil Chat ID otomatis setelah kirim /start"
+                  >
+                    <Search className="w-3.5 h-3.5" />
+                    <span>{detectingChat ? '...' : 'Deteksi'}</span>
+                  </button>
+                </div>
               </div>
-              <div>
+              <div className="sm:col-span-2 lg:col-span-1">
                 <label className="block text-[11px] text-slate-500 mb-1">Discord Webhook URL</label>
-                <input type="text" value={form.discord_webhook_url} onChange={(e) => setForm({ ...form, discord_webhook_url: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
+                <input type="text" placeholder="https://discord.com/api/webhooks/..." value={form.discord_webhook_url} onChange={(e) => setForm({ ...form, discord_webhook_url: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
               </div>
             </div>
 
-            <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1.5 text-[11px] text-slate-600">
+              <div className="flex items-center gap-1.5 font-bold text-slate-800">
+                <MessageSquare className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <span>Panduan Aktivasi Bot Telegram HP (Notifikasi + Perintah 2-Arah)</span>
+              </div>
+              <div>1. Buat bot di Telegram via @BotFather (/newbot) lalu tempel Token ke kolom di atas.</div>
+              <div>2. Buka chat bot baru Anda di HP lalu kirim /start, kemudian klik tombol Deteksi, Simpan Pengaturan, dan Uji Notifikasi.</div>
+              <div className="font-mono text-[10px] text-indigo-700 break-words">
+                Perintah Bot HP: /status | /nodes | /threats | /sla | /settings | /mitigate 3 | /recover
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => testAlerts(form)}
-                className="px-4 py-2 rounded-xl border border-[#E5E9F2] bg-white hover:bg-slate-50 text-slate-700 font-semibold"
+                className="w-full sm:w-auto px-4 py-2 rounded-xl border border-[#E5E9F2] bg-white hover:bg-slate-50 text-slate-700 font-semibold"
               >
                 Uji Notifikasi
               </button>
               <button
                 type="submit"
                 disabled={savingSettings}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white font-semibold disabled:opacity-60"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white font-semibold disabled:opacity-60"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{savingSettings ? 'Menyimpan...' : 'Simpan Pengaturan'}</span>

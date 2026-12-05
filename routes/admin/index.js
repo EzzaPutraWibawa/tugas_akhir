@@ -51,6 +51,7 @@ router.get('/api/incidents', asyncHandler(adminSettingsCtrl.getIncidents));
 router.get('/api/settings', asyncHandler(adminSettingsCtrl.getSettings));
 router.post('/api/settings', requireAdminAuth, asyncHandler(adminSettingsCtrl.saveSettings));
 router.post('/api/alerts/test', asyncHandler(adminSettingsCtrl.testAlert));
+router.post('/api/alerts/telegram/detect-chat', requireAdminAuth, asyncHandler(adminSettingsCtrl.detectTelegramChat));
 router.get('/api/tailscale/status', asyncHandler(adminSettingsCtrl.getTailscaleStatus));
 router.get('/api/netdata/live', adminSettingsCtrl.getNetdataLive);
 router.get('/api/netdata/history', adminSettingsCtrl.getNetdataHistory);

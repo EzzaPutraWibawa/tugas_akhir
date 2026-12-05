@@ -4,25 +4,41 @@ const alertCooldowns = new Map();
 const COOLDOWN_MS = 5 * 60 * 1000;
 const DDOS_COOLDOWN_MS = 15 * 1000;
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function resolveDashboardUrl(settings = {}) {
+  const raw = settings.public_tunnel_url || process.env.PUBLIC_DASHBOARD_URL || 'http://localhost:3000';
+  return String(raw).trim().replace(/\/+$/, '');
+}
+
 async function resolveChannels(overrides = {}) {
   const settings = await DB.getSettings();
   return {
+    settings,
     token: overrides.telegram_bot_token || settings.telegram_bot_token || process.env.TELEGRAM_BOT_TOKEN || '',
     chatId: overrides.telegram_chat_id || settings.telegram_chat_id || process.env.TELEGRAM_CHAT_ID || '',
     discordUrl: overrides.discord_webhook_url || settings.discord_webhook_url || process.env.DISCORD_WEBHOOK_URL || ''
   };
 }
 
-async function dispatchTelegram(token, chatId, text) {
+async function dispatchTelegram(token, chatId, text, parseMode = 'HTML') {
   if (!token || !chatId) return false;
   try {
     const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'Markdown' }),
+      body: JSON.stringify({ chat_id: chatId, text, parse_mode: parseMode, disable_web_page_preview: true }),
       signal: AbortSignal.timeout(5000)
     });
     const data = await res.json();
+    if (!data.ok) {
+      console.error('Telegram API error:', data.description);
+    }
     return data.ok === true;
   } catch (err) {
     console.error('Failed to send Telegram alert:', err.message);
@@ -57,7 +73,7 @@ const Notifier = {
     }
     alertCooldowns.set(key, now);
 
-    const { token, chatId, discordUrl } = await resolveChannels();
+    const { settings, token, chatId, discordUrl } = await resolveChannels();
     const results = { telegram: false, discord: false };
 
     let tag = '[ALERT]';
@@ -74,19 +90,23 @@ const Notifier = {
     } else if (eventType === 'high_ram') {
       tag = '[WARN]';
       title = 'HIGH MEMORY USAGE';
+    } else if (eventType === 'high_disk') {
+      tag = '[WARN]';
+      title = 'HIGH DISK USAGE';
     }
 
     const timestampStr = new Date().toLocaleString('id-ID', { timeZoneName: 'short' });
-    const dashboardUrl = process.env.PUBLIC_DASHBOARD_URL || 'http://localhost:3000';
+    const dashboardUrl = resolveDashboardUrl(settings);
 
     if (token && chatId) {
-      const tgText = `${tag} *${title}*\n\n` +
-        `*Server*: \`${serverName}\`\n` +
-        `*Event*: ${eventType.toUpperCase()}\n` +
-        `*Detail*: ${message}\n` +
-        `*Waktu*: ${timestampStr}\n` +
-        `*Monitoring*: [ServerPulse Dashboard](${dashboardUrl})`;
-      results.telegram = await dispatchTelegram(token, chatId, tgText);
+      const tgText =
+        `<b>${escapeHtml(tag)} ${escapeHtml(title)}</b>\n\n` +
+        `<b>Server</b>: <code>${escapeHtml(serverName)}</code>\n` +
+        `<b>Event</b>: ${escapeHtml(eventType.toUpperCase())}\n` +
+        `<b>Detail</b>: ${escapeHtml(message)}\n` +
+        `<b>Waktu</b>: ${escapeHtml(timestampStr)}\n` +
+        `<a href="${escapeHtml(dashboardUrl)}">Buka ServerPulse Dashboard</a>`;
+      results.telegram = await dispatchTelegram(token, chatId, tgText, 'HTML');
     }
 
     if (discordUrl) {
@@ -132,33 +152,39 @@ const Notifier = {
     }
     alertCooldowns.set(key, now);
 
-    const { token, chatId, discordUrl } = await resolveChannels();
+    const { settings, token, chatId, discordUrl } = await resolveChannels();
     if ((!token || !chatId) && !discordUrl) {
       return { telegram: false, discord: false, skipped: true, reason: 'No notification channel configured' };
     }
 
     const isRecovery = status === 'NORMAL' || level === 0;
-    const tag = isRecovery ? '[RECOVERED]' : '[MITIGATED]';
+    const tag = isRecovery ? '[RECOVERED]' : (status === 'DETECTED' ? '[ALERT]' : '[MITIGATED]');
     const title = isRecovery
       ? 'SELF-HEALING RECOVERY COMPLETE'
-      : `DDOS MITIGATION TRIGGERED (LEVEL ${level})`;
-    const dashboardUrl = process.env.PUBLIC_DASHBOARD_URL || 'http://localhost:3000';
+      : status === 'DETECTED'
+        ? `DDOS ANOMALY DETECTED (LEVEL ${level})`
+        : `DDOS MITIGATION TRIGGERED (LEVEL ${level})`;
+    const dashboardUrl = resolveDashboardUrl(settings);
     const timestampStr = new Date().toLocaleString('id-ID', { timeZoneName: 'short' });
     const timingStr = mttmMs > 0 ? `${mttmMs} ms` : '-';
 
     const results = { telegram: false, discord: false };
 
     if (token && chatId) {
-      const tgText = `${tag} *${title}*\n\n` +
-        `*Insiden*: \`${incidentId}\`\n` +
-        `*Target*: \`${serverName}\`\n` +
-        `*Vektor*: ${attackType}\n` +
-        `*Penyerang*: ${attackersCount} IP${topIp ? ` (Utama: \`${topIp}\`)` : ''}\n` +
-        `*MTTM*: ${timingStr}\n` +
-        (aiSummary ? `*Analisis*: ${aiSummary}\n` : '') +
-        `*Waktu*: ${timestampStr}\n` +
-        `[Buka Cyber-SOC](${dashboardUrl})`;
-      results.telegram = await dispatchTelegram(token, chatId, tgText);
+      const attackerLine = attackersCount > 0
+        ? `${attackersCount} IP${topIp ? ` (Utama: <code>${escapeHtml(topIp)}</code>)` : ''}`
+        : '-';
+      const tgText =
+        `<b>${escapeHtml(tag)} ${escapeHtml(title)}</b>\n\n` +
+        `<b>Insiden</b>: <code>${escapeHtml(incidentId)}</code>\n` +
+        `<b>Target</b>: <code>${escapeHtml(serverName)}</code>\n` +
+        `<b>Vektor</b>: ${escapeHtml(attackType)}\n` +
+        `<b>Penyerang</b>: ${attackerLine}\n` +
+        `<b>MTTM</b>: ${escapeHtml(timingStr)}\n` +
+        (aiSummary ? `<b>Analisis</b>: ${escapeHtml(aiSummary)}\n` : '') +
+        `<b>Waktu</b>: ${escapeHtml(timestampStr)}\n` +
+        `<a href="${escapeHtml(dashboardUrl)}">Buka Cyber-SOC</a>`;
+      results.telegram = await dispatchTelegram(token, chatId, tgText, 'HTML');
     }
 
     if (discordUrl) {
@@ -185,12 +211,27 @@ const Notifier = {
     return results;
   },
 
-  async testNotification(params = {}) {
+  async checkResourceThresholds({ serverId, serverName, cpuPercent = 0, ramPercent = 0, diskPercent = 0 }) {
     const settings = await DB.getSettings();
-    const token = params.telegram_bot_token || settings.telegram_bot_token;
-    const chatId = params.telegram_chat_id || settings.telegram_chat_id;
-    const discordUrl = params.discord_webhook_url || settings.discord_webhook_url;
+    const checks = [
+      { val: Number(cpuPercent), max: Number(settings.alert_cpu_threshold) || 85, type: 'high_cpu', label: 'CPU' },
+      { val: Number(ramPercent), max: Number(settings.alert_ram_threshold) || 90, type: 'high_ram', label: 'RAM' },
+      { val: Number(diskPercent), max: Number(settings.alert_disk_threshold) || 90, type: 'high_disk', label: 'Disk' }
+    ];
+    for (const c of checks) {
+      if (c.val >= c.max) {
+        await this.sendAlert({
+          serverId,
+          serverName,
+          eventType: c.type,
+          message: `Beban ${c.label} mencapai ${c.val}% (batas alert: ${c.max}%).`
+        }).catch(() => {});
+      }
+    }
+  },
 
+  async testNotification(params = {}) {
+    const { token, chatId, discordUrl } = await resolveChannels(params);
     const results = { telegram: false, discord: false, errors: [] };
 
     if (token && chatId) {
@@ -200,8 +241,8 @@ const Notifier = {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             chat_id: chatId,
-            text: `*ServerPulse Test Alert*\n\nKoneksi bot Telegram monitoring berhasil dikonfigurasi.\nWaktu: ${new Date().toISOString()}`,
-            parse_mode: 'Markdown'
+            text: `<b>[TEST] ServerPulse Bot Aktif</b>\n\nNotifikasi Telegram berhasil terhubung.\nKetik /status atau /help untuk kendali langsung dari HP.\nWaktu: <code>${escapeHtml(new Date().toISOString())}</code>`,
+            parse_mode: 'HTML'
           }),
           signal: AbortSignal.timeout(5000)
         });
@@ -211,6 +252,8 @@ const Notifier = {
       } catch (err) {
         results.errors.push(`Telegram Error: ${err.message}`);
       }
+    } else if (token || chatId) {
+      results.errors.push('Telegram: Isi Bot Token dan Chat ID secara lengkap');
     }
 
     if (discordUrl) {
@@ -233,5 +276,8 @@ const Notifier = {
     return results;
   }
 };
+
+Notifier.escapeHtml = escapeHtml;
+Notifier.dispatchTelegram = dispatchTelegram;
 
 module.exports = Notifier;
