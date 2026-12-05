@@ -59,6 +59,13 @@ app.get('*', (req, res, next) => {
   next();
 });
 
+app.use('/api', (req, res) => {
+  res.status(404).json({
+    success: false,
+    error: `Endpoint API ${req.method} ${req.originalUrl} tidak ditemukan.`
+  });
+});
+
 app.use(errorMiddleware);
 
 const prober = new ProberService(broadcast);

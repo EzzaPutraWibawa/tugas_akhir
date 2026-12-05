@@ -58,3 +58,17 @@ export async function authFetch(endpoint, options = {}, onUnauthorized = null) {
   }
   return res;
 }
+
+export async function safeReadJson(res) {
+  const text = await res.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    return {
+      error: res.status === 404
+        ? 'Endpoint API (404) tidak ditemukan. Pastikan server sudah di-restart.'
+        : `Server mengembalikan respons non-JSON (HTTP ${res.status}).`
+    };
+  }
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { authFetch } from '../../../shared/services/apiClient';
+import { authFetch, safeReadJson } from '../../../shared/services/apiClient';
 
 export function useAdminOpsData(enabled, user, showToast, onUnauthorized) {
   const [incidents, setIncidents] = useState([]);
@@ -50,7 +50,7 @@ export function useAdminOpsData(enabled, user, showToast, onUnauthorized) {
         method: 'POST',
         body: JSON.stringify(payload)
       }, onUnauthorized);
-      const data = await res.json();
+      const data = await safeReadJson(res);
       if (res.ok) {
         if (data.settings) setSettings(data.settings);
         showToast?.('Pengaturan Disimpan', 'Konfigurasi threshold dan notifikasi berhasil diperbarui.', 'success');
@@ -70,7 +70,7 @@ export function useAdminOpsData(enabled, user, showToast, onUnauthorized) {
         method: 'POST',
         body: JSON.stringify(payload)
       }, onUnauthorized);
-      const data = await res.json();
+      const data = await safeReadJson(res);
       if (data.telegram || data.discord) {
         showToast?.('Notifikasi Uji Terkirim', `Telegram: ${data.telegram ? 'OK' : '-'} | Discord: ${data.discord ? 'OK' : '-'}`, 'success');
       } else {
@@ -88,7 +88,7 @@ export function useAdminOpsData(enabled, user, showToast, onUnauthorized) {
         method: 'POST',
         body: JSON.stringify({ telegram_bot_token: botToken })
       }, onUnauthorized);
-      const data = await res.json();
+      const data = await safeReadJson(res);
       if (res.ok && data.chat_id) {
         showToast?.('Chat ID Ditemukan', `Terhubung ke ${data.label || 'Telegram'} (${data.chat_id}). Klik Simpan Pengaturan.`, 'success');
         return data.chat_id;
@@ -109,7 +109,7 @@ export function useAdminOpsData(enabled, user, showToast, onUnauthorized) {
         method: 'POST',
         body: JSON.stringify(payload)
       }, onUnauthorized);
-      const data = await res.json();
+      const data = await safeReadJson(res);
       if (res.ok) {
         showToast?.('Operator Ditambahkan', `Akun ${payload.username} siap digunakan.`, 'success');
         await fetchOperators();
