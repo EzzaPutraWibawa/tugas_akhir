@@ -94,7 +94,7 @@ export function MobileBottomNav({ activeTab, onSelectTab, attackCount = 0, pwa }
         aria-label="Navigasi Mobile"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E5E9F2] shadow-[0_-4px_20px_rgba(15,23,42,0.06)] safe-bottom-nav"
       >
-        <div className="grid grid-cols-5 h-14 px-1">
+        <div className="grid grid-cols-5 h-16 px-1">
           {PRIMARY_MOBILE_TABS.map((item) => {
             const IconComp = item.Icon;
             const active = activeTab === item.id;
@@ -103,7 +103,7 @@ export function MobileBottomNav({ activeTab, onSelectTab, attackCount = 0, pwa }
                 key={item.id}
                 type="button"
                 onClick={() => handleSelect(item.id)}
-                className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${
+                className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold active:scale-95 transition ${
                   active ? 'text-[#4348B5]' : 'text-slate-500'
                 }`}
               >
@@ -123,7 +123,7 @@ export function MobileBottomNav({ activeTab, onSelectTab, attackCount = 0, pwa }
           <button
             type="button"
             onClick={() => setDrawerOpen((v) => !v)}
-            className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${
+            className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold active:scale-95 transition ${
               isMoreActive || drawerOpen ? 'text-[#4348B5]' : 'text-slate-500'
             }`}
           >

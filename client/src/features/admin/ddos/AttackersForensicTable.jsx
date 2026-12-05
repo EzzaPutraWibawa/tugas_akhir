@@ -28,25 +28,25 @@ export function AttackersForensicTable({
           <p className="text-xs text-slate-500 mt-0.5">Rekam jejak IP pengirim, ASN/ISP, OS/User-Agent, dan tindakan blokir otomatis</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
           <button
             type="button"
             onClick={() => onExport('csv', 'attackers')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#E5E9F2] hover:bg-slate-50 text-xs font-semibold text-slate-700"
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#E5E9F2] hover:bg-slate-50 text-xs font-semibold text-slate-700"
           >
-            <Download className="w-3.5 h-3.5 text-indigo-600" /> Export Attackers CSV
+            <Download className="w-3.5 h-3.5 text-indigo-600 shrink-0" /> Attackers CSV
           </button>
           <button
             type="button"
             onClick={() => onExport('csv', 'incidents')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#E5E9F2] hover:bg-slate-50 text-xs font-semibold text-slate-700"
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#E5E9F2] hover:bg-slate-50 text-xs font-semibold text-slate-700"
           >
-            <Download className="w-3.5 h-3.5 text-emerald-600" /> Export MTTM/MTTR CSV
+            <Download className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> MTTM/MTTR CSV
           </button>
           <button
             type="button"
             onClick={() => onExport('json', 'attackers')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#ECEFFE] text-[#4348B5] text-xs font-semibold"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#ECEFFE] text-[#4348B5] text-xs font-semibold"
           >
             JSON
           </button>
@@ -54,13 +54,13 @@ export function AttackersForensicTable({
       </div>
 
       <div className="p-4 bg-slate-50/70 border-b border-[#E5E9F2] flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0 sm:flex-wrap">
           {OS_FILTER_BUTTONS.map((btn) => (
             <button
               key={btn.id}
               type="button"
               onClick={() => onChangeOsFilter(btn.id)}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold border transition ${
+              className={`shrink-0 px-3 py-1.5 sm:py-1 rounded-lg text-xs font-semibold border transition ${
                 osFilter === btn.id
                   ? 'bg-[#4F46E5] text-white border-[#4F46E5]'
                   : 'bg-white text-slate-600 border-[#E5E9F2] hover:bg-slate-50'

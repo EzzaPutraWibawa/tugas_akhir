@@ -95,7 +95,7 @@ export default function App() {
   const attackCount = fleetData.servers.filter((s) => s.is_under_attack).length;
 
   return (
-    <div id="app-dashboard" className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-[#F4F6FA]">
+    <div id="app-dashboard" className="min-h-[100dvh] w-full max-w-full overflow-x-clip flex flex-col bg-[#F4F6FA]">
       <AdminHeader
         user={auth.user}
         activeTab={activeTab}

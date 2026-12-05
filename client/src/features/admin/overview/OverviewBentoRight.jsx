@@ -85,7 +85,7 @@ export function OverviewBentoRight({ servers }) {
           ) : (
             topDeviceBars.map((item) => (
               <div key={item.id} className="space-y-1 text-xs">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                   <span className="font-semibold text-slate-700 truncate">{item.name}</span>
                   <span className="font-mono font-bold text-slate-800 shrink-0">
                     CPU {item.cpu}% | RAM {item.ram}%

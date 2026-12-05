@@ -14,9 +14,9 @@ export function LoginPage({ onLogin, error, loading }) {
   };
 
   return (
-    <div id="login-screen" className="min-h-screen flex items-center justify-center p-4 bg-[#F4F6FA]">
+    <div id="login-screen" className="min-h-[100dvh] flex items-center justify-center p-3 sm:p-4 bg-[#F4F6FA]">
       <div className="w-full max-w-md bg-white border border-[#E5E9F2] rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-7 py-6 bg-[#2B335B] text-white flex items-center gap-3.5">
+        <div className="px-5 py-4 sm:px-7 sm:py-6 bg-[#2B335B] text-white flex items-center gap-3.5">
           <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center border border-white/20 shrink-0">
             <ShieldCheck className="w-6 h-6 text-indigo-200" />
           </div>
@@ -26,7 +26,7 @@ export function LoginPage({ onLogin, error, loading }) {
           </div>
         </div>
 
-        <div className="p-7 space-y-5">
+        <div className="p-5 sm:p-7 space-y-5">
           <div>
             <h1 className="text-lg font-bold text-slate-900">Sign In Operator Console</h1>
             <p className="text-xs text-slate-500 mt-1">
@@ -103,7 +103,7 @@ export function LoginPage({ onLogin, error, loading }) {
             </button>
           </form>
 
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1.5">
               <Server className="w-3.5 h-3.5 text-indigo-500" />
               Portal Publik Terpisah (/login)

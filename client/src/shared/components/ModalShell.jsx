@@ -38,7 +38,7 @@ export function ModalShell({
       }}
     >
       <div
-        className={`w-full ${maxWidth} bg-white border border-[#E5E9F2] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden animate-scaleUp sm:my-6`}
+        className={`w-full ${maxWidth} max-h-[92dvh] sm:max-h-[88vh] flex flex-col bg-white border border-[#E5E9F2] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden animate-scaleUp sm:my-6`}
       >
         <div className="sm:hidden flex justify-center pt-2 pb-1 bg-[#2B335B]">
           <span className="w-10 h-1 rounded-full bg-white/30" />
@@ -70,7 +70,7 @@ export function ModalShell({
           </div>
         </div>
 
-        <div className="p-4 sm:p-6 max-h-[82dvh] sm:max-h-[80vh] overflow-y-auto space-y-5">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-6 space-y-5">
           {children}
         </div>
 

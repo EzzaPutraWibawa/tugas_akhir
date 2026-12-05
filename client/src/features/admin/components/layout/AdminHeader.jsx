@@ -61,12 +61,12 @@ export function AdminHeader({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {pwa?.canPromptNative && !pwa?.isStandalone && (
             <button
               type="button"
               onClick={pwa.promptInstall}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-xs font-semibold text-white transition"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[36px] min-w-[36px] px-2.5 py-1.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-xs font-semibold text-white transition"
               title="Install ke Home Screen"
             >
               <Download className="w-3.5 h-3.5" />
@@ -77,7 +77,7 @@ export function AdminHeader({
           <button
             type="button"
             onClick={onSyncNow}
-            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[36px] min-w-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition"
             title="Sinkronkan metrik sekarang"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
@@ -85,7 +85,7 @@ export function AdminHeader({
           </button>
 
           <div
-            className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full text-[11px] font-medium border ${
+            className={`inline-flex items-center justify-center gap-1.5 min-h-[34px] px-2 sm:px-2.5 py-1 rounded-full text-[11px] font-medium border ${
               wsConnected
                 ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-200'
                 : 'bg-amber-500/15 border-amber-400/30 text-amber-200'
@@ -117,7 +117,7 @@ export function AdminHeader({
           <button
             type="button"
             onClick={onLogout}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-100 text-xs font-semibold transition"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[36px] min-w-[36px] px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-100 text-xs font-semibold transition"
             title="Sign Out"
           >
             <LogOut className="w-3.5 h-3.5" />

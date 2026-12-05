@@ -106,7 +106,7 @@ export function MitigationPage({ servers, ddosData }) {
         <button
           type="button"
           onClick={() => triggerRecovery(targetServerId)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0 transition"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0 transition"
         >
           <RotateCcw className="w-3.5 h-3.5" /> Normalisasi ke Level 0
         </button>
@@ -126,7 +126,7 @@ export function MitigationPage({ servers, ddosData }) {
             <RefreshCw className="w-3 h-3" /> Refresh Log
           </button>
         </div>
-        <div className="terminal-window p-4 max-h-72 overflow-y-auto space-y-1">
+        <div className="terminal-window p-3.5 sm:p-4 max-h-72 overflow-y-auto overflow-x-auto text-[11px] sm:text-xs break-words space-y-1">
           {!ansibleLogs || ansibleLogs.length === 0 ? (
             <div className="text-slate-400">Belum ada eksekusi playbook tercatat pada sesi ini.</div>
           ) : (

@@ -89,7 +89,7 @@ export function OverviewTelemetryCard({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 w-full sm:w-auto min-w-0">
           <div className="inline-flex rounded-lg border border-[#E5E9F2] bg-slate-50 p-0.5">
             <button
               type="button"

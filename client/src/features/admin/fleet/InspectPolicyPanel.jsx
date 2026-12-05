@@ -42,13 +42,13 @@ export function InspectPolicyPanel({ server, attackers = [], availabilityInciden
   return (
     <div className="space-y-4">
       <form onSubmit={handleSave} className="rounded-xl border border-[#E5E9F2] bg-slate-50/70 p-4 space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
             Kebijakan Tenant & Closed-Loop Self-Healing
           </h4>
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition"
           >
             <Save className="w-3.5 h-3.5" /> Simpan Policy
           </button>
@@ -132,9 +132,9 @@ export function InspectPolicyPanel({ server, attackers = [], availabilityInciden
               <div className="text-slate-400">Belum ada serangan tercatat pada node ini.</div>
             ) : (
               attackers.map((a, idx) => (
-                <div key={`${a.ip_address}-${idx}`} className="flex items-center justify-between py-1 border-b border-slate-100">
-                  <span className="font-mono font-semibold text-slate-800">{a.ip_address}</span>
-                  <span className="text-slate-500">{a.device_os} ({a.request_count} hits)</span>
+                <div key={`${a.ip_address}-${idx}`} className="flex items-center justify-between gap-2 py-1 border-b border-slate-100">
+                  <span className="font-mono font-semibold text-slate-800 break-all">{a.ip_address}</span>
+                  <span className="text-slate-500 shrink-0">{a.device_os} ({a.request_count} hits)</span>
                 </div>
               ))
             )}

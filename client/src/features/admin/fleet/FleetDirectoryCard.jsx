@@ -22,14 +22,14 @@ export function FleetDirectoryCard({
   return (
     <div className="tb-card rounded-2xl overflow-hidden">
       <div className="p-4 border-b border-[#E5E9F2] flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-white">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0 sm:flex-wrap">
           {STATUS_TABS.map((tab) => (
             <button
               key={tab.id}
               id={`flt-btn-${tab.id}`}
               type="button"
               onClick={() => onChangeStatus(tab.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+              className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
                 statusFilter === tab.id
                   ? 'bg-[#4F46E5] text-white border-[#4F46E5]'
                   : 'bg-white text-slate-600 border-[#E5E9F2] hover:bg-slate-50'

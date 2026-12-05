@@ -43,33 +43,33 @@ export function DdosOverviewSection({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
           <button
             type="button"
             onClick={onOpenTermuxModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition"
+            className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition"
           >
-            <Smartphone className="w-3.5 h-3.5" />
+            <Smartphone className="w-3.5 h-3.5 shrink-0" />
             <span>Uji via Termux HP</span>
           </button>
           <button
             type="button"
             onClick={onRefresh}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#E5E9F2] text-slate-700 hover:bg-slate-50 text-xs font-semibold transition"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#E5E9F2] text-slate-700 hover:bg-slate-50 text-xs font-semibold transition"
           >
-            <RefreshCw className="w-3.5 h-3.5" /> Refresh
+            <RefreshCw className="w-3.5 h-3.5 shrink-0" /> Refresh
           </button>
           <button
             type="button"
             onClick={onResetL0}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold transition"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold transition"
           >
-            <RotateCcw className="w-3.5 h-3.5" /> Reset L0
+            <RotateCcw className="w-3.5 h-3.5 shrink-0" /> Reset L0
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="tb-card rounded-2xl p-4 flex items-center justify-between gap-2 min-w-0 overflow-hidden">
           <div className="min-w-0">
             <div className="text-xs text-slate-500 truncate">Total Insiden DDoS</div>

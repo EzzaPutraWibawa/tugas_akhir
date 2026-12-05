@@ -25,13 +25,13 @@ export function TermuxTesterModal({ open, onClose, tailscaleInfo, servers = [] }
     <div className="space-y-1.5">
       <div className="text-xs font-bold text-slate-700">{title}</div>
       <div className="relative">
-        <pre className="p-3 pr-20 rounded-xl bg-slate-900 text-indigo-100 text-xs font-mono overflow-x-auto">
+        <pre className="p-3 pt-11 sm:pt-3 sm:pr-24 rounded-xl bg-slate-900 text-indigo-100 text-[11px] sm:text-xs font-mono overflow-x-auto">
           {cmd}
         </pre>
         <button
           type="button"
           onClick={() => copyCommand(id, cmd)}
-          className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px]"
+          className="absolute top-2 right-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px]"
         >
           {copiedId === id ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
           <span>{copiedId === id ? 'Tersalin' : 'Salin'}</span>
@@ -61,10 +61,10 @@ export function TermuxTesterModal({ open, onClose, tailscaleInfo, servers = [] }
             <Smartphone className="w-4 h-4 text-indigo-600" />
             <span>Konektivitas Jaringan Aktif</span>
           </div>
-          <div className="font-mono text-[11px] text-slate-600">
+          <div className="font-mono text-[11px] text-slate-600 break-all">
             Public Tunnel: {tailscaleInfo?.public_hub_url || 'Belum terdeteksi (jalankan start-public-tunnel.ps1)'}
           </div>
-          <div className="font-mono text-[11px] text-slate-600">
+          <div className="font-mono text-[11px] text-slate-600 break-all">
             LAN Dashboard: {tailscaleInfo?.lan_dashboard_url || '-'} | Tailscale IP: {tailscaleInfo?.ip || '-'}
           </div>
         </div>
