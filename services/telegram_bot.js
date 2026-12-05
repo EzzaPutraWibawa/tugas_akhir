@@ -2,6 +2,13 @@ const DB = require('../repositories');
 const Notifier = require('./notifier');
 const AnsibleRunner = require('./ansible_runner');
 const { broadcast } = require('../shared/ws/broadcaster');
+const {
+  BOT_COMMANDS,
+  MAIN_REPLY_KEYBOARD,
+  buildQuickInlineKeyboard,
+  normalizeIncomingCommand,
+  callBotMethod
+} = require('../utils/telegramMenus');
 
 const isServerless = Boolean(
   process.env.NETLIFY ||
@@ -35,7 +42,7 @@ class TelegramBotService {
     this.pollAbort = new AbortController();
     const timeoutHandle = setTimeout(() => this.pollAbort?.abort(), (timeoutSec + 4) * 1000);
     try {
-      const url = `https://api.telegram.org/bot${token}/getUpdates?offset=${offset}&timeout=${timeoutSec}&allowed_updates=${encodeURIComponent('["message"]')}`;
+      const url = `https://api.telegram.org/bot${token}/getUpdates?offset=${offset}&timeout=${timeoutSec}&allowed_updates=${encodeURIComponent('["message","callback_query"]')}`;
       const res = await fetch(url, { signal: this.pollAbort.signal });
       const data = await res.json();
       if (!data.ok) return { ok: false, error: data.description || `HTTP ${res.status}`, updates: [] };
@@ -46,8 +53,17 @@ class TelegramBotService {
     }
   }
 
+  async syncBotMenu(token) {
+    await callBotMethod(token, 'setMyCommands', { commands: BOT_COMMANDS });
+    await callBotMethod(token, 'setChatMenuButton', { menu_button: { type: 'commands' } });
+  }
+
+  async answerCallbackQuery(token, callbackId) {
+    if (callbackId) await callBotMethod(token, 'answerCallbackQuery', { callback_query_id: callbackId }, 3000);
+  }
+
   captureChatFromUpdate(upd) {
-    const chat = upd?.message?.chat;
+    const chat = upd?.message?.chat || upd?.callback_query?.message?.chat;
     if (!chat || !chat.id) return null;
     this.lastSeenChat = {
       chat_id: String(chat.id),
@@ -63,7 +79,9 @@ class TelegramBotService {
     const online = servers.filter((s) => s.status === 'online').length;
     const attacked = servers.filter((s) => s.is_under_attack).length;
     const offline = servers.filter((s) => s.status === 'offline').length;
-    const topBusy = [...servers]
+    const onlineList = servers.filter((s) => s.status === 'online');
+    const rankSource = onlineList.length > 0 ? onlineList : servers;
+    const topBusy = [...rankSource]
       .sort((a, b) => Number(b.latest_metrics?.cpu_percent || 0) - Number(a.latest_metrics?.cpu_percent || 0))[0];
     const tunnelUrl = settings.public_tunnel_url || process.env.PUBLIC_DASHBOARD_URL || 'http://localhost:3000';
 
@@ -112,7 +130,7 @@ class TelegramBotService {
   }
 
   async handleCommand(rawText, senderChatId, tokenOverride = '') {
-    const text = String(rawText || '').trim();
+    const text = normalizeIncomingCommand(rawText);
     if (!text.startsWith('/')) return null;
     const [rawCmd, arg1] = text.split(/\s+/);
     const cmd = rawCmd.split('@')[0].toLowerCase();
@@ -122,15 +140,8 @@ class TelegramBotService {
       const reply =
         `<b>[BOT] ServerPulse Cyber-SOC Telegram</b>\n\n` +
         `Chat ID Anda: <code>${escapeHtml(senderChatId)}</code>\n` +
-        `Perintah tersedia:\n` +
-        `/status - Ringkasan armada dan status pertahanan\n` +
-        `/nodes - Detail status dan CPU/RAM setiap server\n` +
-        `/threats - 5 insiden DDoS terbaru\n` +
-        `/sla - Metrik MTTM dan MTTR\n` +
-        `/settings - Ambang batas alert CPU/RAM/Disk\n` +
-        `/mitigate 3 - Aktifkan mitigasi Level 1 sampai 3\n` +
-        `/recover - Normalisasi pertahanan ke Level 0`;
-      if (token) await dispatchTelegram(token, senderChatId, reply, 'HTML');
+        `Ketuk ikon <b>Menu (/)</b> di kiri kotak ketik atau gunakan tombol cepat di bawah untuk kontrol tanpa mengetik manual.`;
+      if (token) await dispatchTelegram(token, senderChatId, reply, 'HTML', MAIN_REPLY_KEYBOARD);
       return reply;
     }
 
@@ -166,12 +177,23 @@ class TelegramBotService {
       reply = 'Perintah tidak dikenali. Ketik /help untuk daftar perintah.';
     }
 
-    if (token && reply) await dispatchTelegram(token, senderChatId, reply, 'HTML');
+    if (token && reply) await dispatchTelegram(token, senderChatId, reply, 'HTML', buildQuickInlineKeyboard());
     return reply;
   }
 
   async processUpdate(upd, tokenOverride = '') {
     this.captureChatFromUpdate(upd);
+    if (upd?.callback_query) {
+      const { token } = await this.resolveConfig(tokenOverride);
+      const cb = upd.callback_query;
+      await this.answerCallbackQuery(token, cb.id);
+      const cbChatId = cb.message?.chat?.id || cb.from?.id;
+      const dataText = String(cb.data || '');
+      if (cbChatId && dataText.startsWith('cmd:')) {
+        return this.handleCommand(dataText.slice(4), String(cbChatId), token || tokenOverride);
+      }
+      return null;
+    }
     const msg = upd?.message;
     if (!msg || !msg.text || !msg.chat?.id) return null;
     return this.handleCommand(msg.text, String(msg.chat.id), tokenOverride);
@@ -244,6 +266,7 @@ class TelegramBotService {
     this.running = true;
     this.activeToken = token;
     console.log('[TelegramBot] Listener chat bot 2-arah aktif.');
+    this.syncBotMenu(token).catch(() => {});
     this.pollOnce();
     return true;
   }

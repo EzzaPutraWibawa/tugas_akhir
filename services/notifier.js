@@ -1,4 +1,5 @@
 const DB = require('../repositories');
+const { buildAlertInlineKeyboard } = require('../utils/telegramMenus');
 
 const alertCooldowns = new Map();
 const COOLDOWN_MS = 5 * 60 * 1000;
@@ -26,13 +27,20 @@ async function resolveChannels(overrides = {}) {
   };
 }
 
-async function dispatchTelegram(token, chatId, text, parseMode = 'HTML') {
+async function dispatchTelegram(token, chatId, text, parseMode = 'HTML', replyMarkup = null) {
   if (!token || !chatId) return false;
   try {
+    const payload = {
+      chat_id: chatId,
+      text,
+      parse_mode: parseMode,
+      disable_web_page_preview: true
+    };
+    if (replyMarkup) payload.reply_markup = replyMarkup;
     const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text, parse_mode: parseMode, disable_web_page_preview: true }),
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(5000)
     });
     const data = await res.json();
@@ -106,7 +114,7 @@ const Notifier = {
         `<b>Detail</b>: ${escapeHtml(message)}\n` +
         `<b>Waktu</b>: ${escapeHtml(timestampStr)}\n` +
         `<a href="${escapeHtml(dashboardUrl)}">Buka ServerPulse Dashboard</a>`;
-      results.telegram = await dispatchTelegram(token, chatId, tgText, 'HTML');
+      results.telegram = await dispatchTelegram(token, chatId, tgText, 'HTML', buildAlertInlineKeyboard(dashboardUrl));
     }
 
     if (discordUrl) {
@@ -184,7 +192,7 @@ const Notifier = {
         (aiSummary ? `<b>Analisis</b>: ${escapeHtml(aiSummary)}\n` : '') +
         `<b>Waktu</b>: ${escapeHtml(timestampStr)}\n` +
         `<a href="${escapeHtml(dashboardUrl)}">Buka Cyber-SOC</a>`;
-      results.telegram = await dispatchTelegram(token, chatId, tgText, 'HTML');
+      results.telegram = await dispatchTelegram(token, chatId, tgText, 'HTML', buildAlertInlineKeyboard(dashboardUrl));
     }
 
     if (discordUrl) {
