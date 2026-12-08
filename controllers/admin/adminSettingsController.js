@@ -25,7 +25,7 @@ async function getIncidents(req, res) {
     return {
       id: `ddos-${d.incident_id}`,
       server_id: d.server_id,
-      server_name: serverNames[d.server_id] || d.server_id || 'Local Monitoring Host',
+      server_name: serverNames[d.server_id] || d.server_id || 'Azure VPS ServerPulse (Debian 12)',
       event_type: d.attack_type || 'DDoS Incident',
       details: d.ai_summary || `${d.incident_id} (${d.status})`,
       started_at: startedAt,

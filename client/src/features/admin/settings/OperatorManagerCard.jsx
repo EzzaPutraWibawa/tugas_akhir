@@ -54,16 +54,14 @@ export function OperatorManagerCard({
             <h3 className="text-sm font-bold text-slate-900">Multi-Company IT Operator Accounts (RBAC)</h3>
           </div>
 
-          <form onSubmit={handleCreateOp} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
-            <input type="text" required placeholder="Username baru" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200" />
-            <input type="password" required placeholder="Password (min 6)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200" />
-            <input type="text" placeholder="Nama lengkap" value={newFullName} onChange={(e) => setNewFullName(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200" />
-            <div className="flex gap-2">
-              <input type="text" required placeholder="Company scope" value={newCompany} onChange={(e) => setNewCompany(e.target.value)} className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200" />
-              <button type="submit" className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#4F46E5] text-white font-semibold shrink-0">
-                <UserPlus className="w-3.5 h-3.5" /> Tambah
-              </button>
-            </div>
+          <form onSubmit={handleCreateOp} autoComplete="off" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs items-center">
+            <input type="text" required autoComplete="off" name="new-operator-user" placeholder="Username baru" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} className="w-full min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+            <input type="password" required autoComplete="new-password" name="new-operator-pass" placeholder="Password (min 6)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="w-full min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+            <input type="text" autoComplete="off" name="new-operator-fullname" placeholder="Nama lengkap" value={newFullName} onChange={(e) => setNewFullName(e.target.value)} className="w-full min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+            <input type="text" required autoComplete="off" name="new-operator-company" placeholder="Company scope" value={newCompany} onChange={(e) => setNewCompany(e.target.value)} className="w-full min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+            <button type="submit" className="sm:col-span-2 lg:col-span-1 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#4F46E5] hover:bg-indigo-700 text-white font-semibold shrink-0">
+              <UserPlus className="w-3.5 h-3.5" /> Tambah
+            </button>
           </form>
 
           <div className="overflow-x-auto">
@@ -108,8 +106,8 @@ export function OperatorManagerCard({
           <h3 className="text-sm font-bold text-slate-900">Keamanan Akun & Ganti Password</h3>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <input type="password" required placeholder="Password saat ini" value={oldPw} onChange={(e) => setOldPw(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200" />
-          <input type="password" required placeholder="Password baru" value={nextPw} onChange={(e) => setNextPw(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200" />
+          <input type="password" required autoComplete="current-password" placeholder="Password saat ini" value={oldPw} onChange={(e) => setOldPw(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+          <input type="password" required autoComplete="new-password" placeholder="Password baru" value={nextPw} onChange={(e) => setNextPw(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
           <button type="submit" className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold">
             Perbarui Password
           </button>

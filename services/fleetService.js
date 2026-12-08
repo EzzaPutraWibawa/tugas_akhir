@@ -8,7 +8,7 @@ async function seedInitialData() {
   console.log('[Init] Menyiapkan armada server bawaan (Multi-Node Fleet)...');
   await DB.createServer({
     id: 'local-host',
-    name: 'Central SOC Host (Windows Laptop)',
+    name: 'Azure VPS ServerPulse (Debian 12)',
     type: 'agent',
     target: 'localhost',
     token: generateRandomHex(16),

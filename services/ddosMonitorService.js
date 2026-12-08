@@ -43,7 +43,7 @@ async function resolvePrimaryServer(preferredId = null) {
     const servers = await DB.getServers();
     if (servers.length > 0) return servers[0];
   } catch (_) {}
-  return { id: 'local-host', name: 'Local Monitoring Host' };
+  return { id: 'local-host', name: 'Azure VPS ServerPulse (Debian 12)' };
 }
 
 async function extractRealAttackers({ attackType, actionTaken, serverId = null, limit = 10 }) {
@@ -66,7 +66,7 @@ async function handleAutoAlarm(topAlarm) {
   const targetSrv = await resolvePrimaryServer();
   const execResult = await AnsibleRunner.executeMitigation(topAlarm.level, {
     targetHost: targetSrv.target || 'localhost',
-    serverName: targetSrv.name || 'Local Monitoring Host'
+    serverName: targetSrv.name || 'Azure VPS ServerPulse (Debian 12)'
   });
   const mitigatedAt = Date.now();
   const mttmMs = Math.max(1, mitigatedAt - detectedAt);
@@ -164,7 +164,7 @@ function startBackgroundObserver() {
             hasObservedNetdataAlarm = false;
             console.log('[Closed-Loop Self-Healing] Kondisi lalu lintas tenang terkonfirmasi (3x cek). Memulihkan ke NORMAL...');
             const targetSrv = await resolvePrimaryServer();
-            await AnsibleRunner.executeRecovery({ targetHost: targetSrv.target || 'localhost', serverName: targetSrv.name || 'Local Monitoring Host' });
+            await AnsibleRunner.executeRecovery({ targetHost: targetSrv.target || 'localhost', serverName: targetSrv.name || 'Azure VPS ServerPulse (Debian 12)' });
             const recMeta = await DB.markLatestIncidentRecovered(Date.now());
             Notifier.sendDdosAlert({
               incidentId: recMeta?.incident_id || 'RECOVERY', serverName: targetSrv.name || targetSrv.id,
