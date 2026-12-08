@@ -2,6 +2,7 @@
 // Handles execution and auditing of 3-Level DDoS Mitigation Playbooks
 
 const { exec } = require('node:child_process');
+const net = require('node:net');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -15,19 +16,32 @@ class AnsibleRunnerService {
     this.logFile = path.resolve(__dirname, '..', 'ansible_self_healing.log');
     this.recentLogs = [];
     this.maxLogs = 50;
+    this.recoveryTimer = null;
   }
 
-  buildPlaybookCommand(playbookName, targetHost) {
+  sanitizeExtraIp(rawIp) {
+    const val = String(rawIp || '').trim();
+    return net.isIP(val) ? val : '';
+  }
+
+  buildPlaybookCommand(playbookName, targetHost, extraVars = {}) {
     const playbookPath = path.join(this.ansibleDir, playbookName);
     const inventoryPath = path.join(this.ansibleDir, 'hosts.ini');
     const configPath = path.join(this.ansibleDir, 'ansible.cfg');
 
+    const safeVars = { target: String(targetHost || 'target_server').replace(/[^a-zA-Z0-9._-]/g, '') };
+    const sshIp = this.sanitizeExtraIp(extraVars.sshBlockIp);
+    const wafIp = this.sanitizeExtraIp(extraVars.wafBlockIp);
+    if (sshIp) safeVars.ssh_block_ip = sshIp;
+    if (wafIp) safeVars.waf_block_ip = wafIp;
+
     if (process.platform === 'win32') {
       const toWsl = (p) => p.replace(/^([A-Za-z]):/, (_, d) => `/mnt/${d.toLowerCase()}`).replace(/\\/g, '/');
       const wslDir = toWsl(this.ansibleDir);
-      return `wsl -d Ubuntu bash -c "export ANSIBLE_CONFIG=${wslDir}/ansible.cfg && ansible-playbook -i ${wslDir}/hosts.ini ${wslDir}/${playbookName} --extra-vars \\"target=${targetHost}\\""`;
+      const kv = Object.entries(safeVars).map(([k, v]) => `${k}=${v}`).join(' ');
+      return `wsl -d Ubuntu bash -c "export ANSIBLE_CONFIG=${wslDir}/ansible.cfg && ansible-playbook -i ${wslDir}/hosts.ini ${wslDir}/${playbookName} --extra-vars \\"${kv}\\""`;
     }
-    return `ANSIBLE_CONFIG="${configPath}" ansible-playbook -i "${inventoryPath}" "${playbookPath}" --extra-vars "target=${targetHost}"`;
+    return `ANSIBLE_CONFIG="${configPath}" ansible-playbook -i "${inventoryPath}" "${playbookPath}" --extra-vars '${JSON.stringify(safeVars)}'`;
   }
 
   appendLog(level, message) {
@@ -72,7 +86,10 @@ class AnsibleRunnerService {
       levelTitle = 'Level 3: Layer 7 Nginx Dynamic Throttling & Self-Healing Resuscitation';
     }
 
-    const cmd = this.buildPlaybookCommand(playbookName, targetHost);
+    const cmd = this.buildPlaybookCommand(playbookName, targetHost, {
+      sshBlockIp: options.sshBlockIp,
+      wafBlockIp: options.wafBlockIp
+    });
 
     this.appendLog(lvl, `Memulai eksekusi mitigasi ${levelTitle} untuk target [${serverLabel}]...`);
     this.appendLog(lvl, `Target Node: ${serverLabel} (${targetHost}) | Playbook: ${playbookName}`);
@@ -126,7 +143,10 @@ class AnsibleRunnerService {
     const targetHost = options.targetHost || options.targetIp || 'target_server';
     const serverLabel = options.serverName || options.targetHost || 'local-host';
     const playbookName = 'playbook_recovery.yml';
-    const cmd = this.buildPlaybookCommand(playbookName, targetHost);
+    const cmd = this.buildPlaybookCommand(playbookName, targetHost, {
+      sshBlockIp: options.sshBlockIp,
+      wafBlockIp: options.wafBlockIp
+    });
 
     this.appendLog(0, `Memulai normalisasi rute dan pemulihan firewall untuk [${serverLabel}] (Recovery Loop)...`);
     const recStartMs = Date.now();
@@ -152,6 +172,18 @@ class AnsibleRunnerService {
         });
       });
     });
+  }
+
+  scheduleRecovery(delayMs = 60000, options = {}, onRecovered = null) {
+    if (this.recoveryTimer) clearTimeout(this.recoveryTimer);
+    this.recoveryTimer = setTimeout(async () => {
+      this.recoveryTimer = null;
+      const res = await this.executeRecovery(options);
+      if (typeof onRecovered === 'function') {
+        try { await onRecovered(res); } catch (_) {}
+      }
+    }, Math.max(5000, delayMs));
+    if (typeof this.recoveryTimer.unref === 'function') this.recoveryTimer.unref();
   }
 
   generateSimulatedAnsibleOutput(level, playbook, serverLabel = 'local-host') {

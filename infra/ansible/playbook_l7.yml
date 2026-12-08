@@ -1,5 +1,5 @@
 ---
-- name: ServerPulse Level 3 - Layer 7 HTTP Request Rate Limiter
+- name: ServerPulse Level 3 - Layer 7 HTTP Flood & WAF Edge Shield
   hosts: all
   become: yes
   tasks:
@@ -8,6 +8,20 @@
         path: /etc/nginx/snippets
         state: directory
         mode: '0755'
+
+    - name: Ensure Layer 7 WAF blacklist snippet exists
+      file:
+        path: /etc/nginx/snippets/serverpulse_l7_blacklist.conf
+        state: touch
+        mode: '0644'
+
+    - name: Block verified WAF attacker IP on protected target route
+      when: waf_block_ip is defined and (waf_block_ip | string | trim | length > 0)
+      lineinfile:
+        path: /etc/nginx/snippets/serverpulse_l7_blacklist.conf
+        line: "deny {{ waf_block_ip }};"
+        create: yes
+        mode: '0644'
 
     - name: Install Nginx dynamic HTTP rate limit configuration (loopback exempt)
       copy:

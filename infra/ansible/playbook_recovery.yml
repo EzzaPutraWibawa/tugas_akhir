@@ -24,6 +24,13 @@
         content: |
           # inactive (Level 0 NORMAL)
 
+    - name: Clear temporary Layer 7 WAF IP blacklist snippet
+      copy:
+        dest: /etc/nginx/snippets/serverpulse_l7_blacklist.conf
+        mode: '0644'
+        content: |
+          # empty (Level 0 NORMAL)
+
     - name: Remove temporary Nginx rate limit config
       file:
         path: /etc/nginx/conf.d/rate_limit.conf

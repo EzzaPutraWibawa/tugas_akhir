@@ -9,7 +9,8 @@ process.env.ENABLE_BACKGROUND_WORKERS = 'false';
 process.env.ENABLE_TAILSCALE_BRIDGE = 'false';
 
 const { inspectWebRequest } = require('./utils/threatPatterns');
-const { parseSshAuthLogs } = require('./services/sshMonitorService');
+const { parseSshAuthLogs, extractAcceptedSshIps } = require('./services/sshMonitorService');
+const AnsibleRunner = require('./services/ansible_runner');
 
 async function runSecurityGuardsTest() {
   console.log('====================================================');
@@ -39,7 +40,14 @@ async function runSecurityGuardsTest() {
   assert.strictEqual(sshOffenders.length, 1);
   assert.strictEqual(sshOffenders[0].ip, '23.145.244.224');
   assert.strictEqual(sshOffenders[0].attempts, 5);
-  console.log('[OK] Test 2 Passed: SSH parser detects brute-force offender and ignores accepted key logins');
+  const trusted = extractAcceptedSshIps(sampleSsh);
+  assert.strictEqual(trusted.has('182.253.52.205'), true);
+  assert.strictEqual(trusted.has('23.145.244.224'), false);
+  const cmdL4 = AnsibleRunner.buildPlaybookCommand('playbook_l4.yml', '70.153.26.64', { sshBlockIp: '23.145.244.224' });
+  assert(cmdL4.includes('ssh_block_ip=23.145.244.224') || cmdL4.includes('"ssh_block_ip":"23.145.244.224"'));
+  const cmdBad = AnsibleRunner.buildPlaybookCommand('playbook_l7.yml', '70.153.26.64', { wafBlockIp: 'not-an-ip;rm -rf' });
+  assert(!cmdBad.includes('waf_block_ip'));
+  console.log('[OK] Test 2 Passed: SSH parser, trusted session whitelist, and Ansible IP sanitizer verified');
 
   // 3. Live Express WAF HTTP 403 + SQLite logging
   const srv = require('./server.js');

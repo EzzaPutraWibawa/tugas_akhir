@@ -1,5 +1,5 @@
 ---
-- name: ServerPulse Level 2 - Layer 4 TCP SYN & Connection Shield
+- name: ServerPulse Level 2 - Layer 4 TCP SYN & SSH Brute-Force Shield
   hosts: all
   become: yes
   tasks:
@@ -21,5 +21,14 @@
         iptables -A SERVERPULSE_DDOS -p tcp --syn -m limit --limit 25/s --limit-burst 50 -j RETURN
         iptables -A SERVERPULSE_DDOS -p tcp --syn -j DROP
         iptables -A SERVERPULSE_DDOS -j RETURN
+      args:
+        executable: /bin/bash
+
+    - name: Drop verified SSH brute-force source IP on port 22
+      when: ssh_block_ip is defined and (ssh_block_ip | string | trim | length > 0)
+      shell: |
+        iptables -N SERVERPULSE_DDOS 2>/dev/null || true
+        iptables -C INPUT -j SERVERPULSE_DDOS 2>/dev/null || iptables -I INPUT 1 -j SERVERPULSE_DDOS
+        iptables -C SERVERPULSE_DDOS -s "{{ ssh_block_ip }}" -p tcp --dport 22 -j DROP 2>/dev/null || iptables -I SERVERPULSE_DDOS 1 -s "{{ ssh_block_ip }}" -p tcp --dport 22 -j DROP
       args:
         executable: /bin/bash

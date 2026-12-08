@@ -117,6 +117,9 @@ mkdir -p /etc/nginx/snippets
 if [ ! -f /etc/nginx/snippets/serverpulse_l7_active.conf ]; then
   echo "# inactive (Level 0 NORMAL)" > /etc/nginx/snippets/serverpulse_l7_active.conf
 fi
+if [ ! -f /etc/nginx/snippets/serverpulse_l7_blacklist.conf ]; then
+  echo "# empty (Level 0 NORMAL)" > /etc/nginx/snippets/serverpulse_l7_blacklist.conf
+fi
 cp "${APP_DIR}/infra/monitoring/nginx_stub_status.conf" /etc/nginx/conf.d/stub_status.conf
 cp "${APP_DIR}/infra/monitoring/nginx_vps_site.conf" /etc/nginx/sites-available/serverpulse
 sed -i "s/server_name _;/server_name ${PUBLIC_HOST} _;/" /etc/nginx/sites-available/serverpulse

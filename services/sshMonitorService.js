@@ -2,14 +2,25 @@ const { exec } = require('node:child_process');
 const fs = require('node:fs');
 const DB = require('../repositories');
 const Notifier = require('./notifier');
+const AnsibleRunner = require('./ansible_runner');
 const { broadcast } = require('../shared/ws/broadcaster');
 
 const SSH_FAIL_RE = /(?:Invalid user \S+ from|Failed (?:password|publickey) for (?:invalid user )?\S+ from)\s+([0-9a-fA-F:.]+)/i;
+const SSH_ACCEPT_RE = /Accepted (?:publickey|password) for \S+ from\s+([0-9a-fA-F:.]+)/i;
 const SSH_COOLDOWN_MS = 15 * 60 * 1000;
 const sshCooldowns = new Map();
 
 function normalizeIp(raw) {
   return String(raw || '').trim().replace(/^::ffff:/i, '');
+}
+
+function extractAcceptedSshIps(logText = '') {
+  const trusted = new Set(['127.0.0.1', '::1']);
+  for (const line of String(logText || '').split(/\r?\n/)) {
+    const m = line.match(SSH_ACCEPT_RE);
+    if (m) trusted.add(normalizeIp(m[1]));
+  }
+  return trusted;
 }
 
 function parseSshAuthLogs(logText = '', minAttempts = 5) {
@@ -48,6 +59,7 @@ async function scanSshBruteforce(minAttempts = 5) {
   const offenders = parseSshAuthLogs(logs, minAttempts);
   if (offenders.length === 0) return [];
 
+  const trustedIps = extractAcceptedSshIps(logs);
   const now = Date.now();
   const recorded = [];
 
@@ -56,8 +68,40 @@ async function scanSshBruteforce(minAttempts = 5) {
     if (now - lastSeen < SSH_COOLDOWN_MS) continue;
     sshCooldowns.set(item.ip, now);
 
+    const isTrustedAdmin = trustedIps.has(item.ip);
+    let actionTaken = 'ALERTED_SSH_TRUSTED_IP';
+    let mttmMs = 10;
+
+    if (!isTrustedAdmin && process.env.ENABLE_BACKGROUND_WORKERS !== 'false') {
+      const execRes = await AnsibleRunner.executeMitigation(2, {
+        targetHost: '70.153.26.64',
+        serverName: 'Azure VPS ServerPulse (Debian 12)',
+        sshBlockIp: item.ip
+      });
+      actionTaken = 'BLOCKED_SSH_ANSIBLE_L2';
+      mttmMs = execRes.duration_ms || 10;
+      AnsibleRunner.scheduleRecovery(120000, {
+        targetHost: '70.153.26.64',
+        serverName: 'Azure VPS ServerPulse (Debian 12)'
+      }, async () => {
+        const recMeta = await DB.markLatestIncidentRecovered(Date.now(), 'local-host');
+        Notifier.sendDdosAlert({
+          incidentId: recMeta?.incident_id || 'RECOVERY',
+          serverName: 'Azure VPS ServerPulse (Debian 12)',
+          attackType: 'SSH Guard Recovery Normalization',
+          level: 0,
+          status: 'NORMAL',
+          mttmMs: recMeta?.mttr_ms || 0,
+          aiSummary: `Aturan blokir SSH sementara untuk IP ${item.ip} dibersihkan otomatis via playbook_recovery.yml.`
+        }).catch(() => {});
+        broadcast({ type: 'ddos_status_reset', data: { status: 'NORMAL', mitigation_level: 0, timestamp: Date.now() } });
+      });
+    }
+
     const incidentId = 'SSH-' + now.toString().slice(-6);
-    const summary = `SSH Brute-Force terdeteksi: IP ${item.ip} melakukan ${item.attempts} percobaan login gagal di port 22.`;
+    const summary = isTrustedAdmin
+      ? `SSH Brute-Force terdeteksi dari IP admin terpercaya ${item.ip} (${item.attempts}x gagal) - tidak diblokir untuk mencegah lockout.`
+      : `SSH Brute-Force diblokir Ansible L2 (playbook_l4.yml): IP ${item.ip} (${item.attempts}x percobaan gagal port 22).`;
 
     await DB.saveDdosIncident({
       incident_id: incidentId,
@@ -70,8 +114,8 @@ async function scanSshBruteforce(minAttempts = 5) {
       ai_summary: summary,
       health_probe: { status: 'HEALTHY', http_code: 200, response_time_ms: 10 },
       detected_at: now,
-      mitigated_at: now + 10,
-      mttm_ms: 10,
+      mitigated_at: now + mttmMs,
+      mttm_ms: mttmMs,
       created_at: now,
       attackers: [{
         ip: item.ip,
@@ -85,7 +129,7 @@ async function scanSshBruteforce(minAttempts = 5) {
         device_os: 'Linux (SSH Bot)',
         device_type: 'botnet',
         target_port: 22,
-        action_taken: 'ALERTED_SSH_GUARD',
+        action_taken: actionTaken,
         created_at: now
       }]
     });
@@ -98,7 +142,7 @@ async function scanSshBruteforce(minAttempts = 5) {
       status: 'SELF_HEALED',
       attackersCount: 1,
       topIp: item.ip,
-      mttmMs: 10,
+      mttmMs,
       aiSummary: summary
     }).catch(() => {});
 
@@ -130,4 +174,4 @@ function startSshMonitor(intervalMs = 30000) {
   }, intervalMs);
 }
 
-module.exports = { parseSshAuthLogs, scanSshBruteforce, startSshMonitor };
+module.exports = { parseSshAuthLogs, extractAcceptedSshIps, scanSshBruteforce, startSshMonitor };

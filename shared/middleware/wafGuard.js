@@ -1,5 +1,6 @@
 const DB = require('../../repositories');
 const Notifier = require('../../services/notifier');
+const AnsibleRunner = require('../../services/ansible_runner');
 const { extractClientIp } = require('../../utils/ipExtractor');
 const { classifyDevice } = require('../../utils/deviceClassifier');
 const { inspectWebRequest } = require('../../utils/threatPatterns');
@@ -13,6 +14,7 @@ const SAFE_ADMIN_API_PREFIXES = [
 ];
 const wafCooldowns = new Map();
 const WAF_COOLDOWN_MS = 30 * 1000;
+const WAF_ANSIBLE_THRESHOLD = 3;
 
 function shouldSkipWaf(req) {
   const reqPath = req.path || '/';
@@ -29,9 +31,11 @@ async function recordWafIncident(req, finding) {
   const classInfo = classifyDevice(ua, null, finding.attackType);
   const key = `${ip}:${finding.category}`;
   const now = Date.now();
-  const lastAt = wafCooldowns.get(key) || 0;
+  const entry = wafCooldowns.get(key) || { ts: 0, hits: 0, ansibleTriggered: false };
 
-  if (now - lastAt < WAF_COOLDOWN_MS) {
+  if (now - entry.ts < WAF_COOLDOWN_MS) {
+    entry.hits += 1;
+    wafCooldowns.set(key, entry);
     DB.ingestLiveAttacker({
       ip_address: ip,
       server_id: 'local-host',
@@ -41,15 +45,42 @@ async function recordWafIncident(req, finding) {
       device_os: classInfo.os,
       device_type: classInfo.type,
       target_port: 443,
-      action_taken: 'BLOCKED_WAF_L7'
+      action_taken: entry.ansibleTriggered ? 'BLOCKED_NGINX_WAF' : 'BLOCKED_WAF_L7'
     }).catch(() => {});
+
+    if (entry.hits >= WAF_ANSIBLE_THRESHOLD && !entry.ansibleTriggered && process.env.ENABLE_BACKGROUND_WORKERS !== 'false') {
+      entry.ansibleTriggered = true;
+      wafCooldowns.set(key, entry);
+      AnsibleRunner.executeMitigation(3, {
+        targetHost: '70.153.26.64',
+        serverName: 'Azure VPS ServerPulse (Debian 12)',
+        wafBlockIp: ip
+      }).then(() => {
+        AnsibleRunner.scheduleRecovery(60000, {
+          targetHost: '70.153.26.64',
+          serverName: 'Azure VPS ServerPulse (Debian 12)'
+        }, async () => {
+          const recMeta = await DB.markLatestIncidentRecovered(Date.now(), 'local-host');
+          Notifier.sendDdosAlert({
+            incidentId: recMeta?.incident_id || 'RECOVERY',
+            serverName: 'Azure VPS ServerPulse (Debian 12)',
+            attackType: 'WAF Recovery Normalization',
+            level: 0,
+            status: 'NORMAL',
+            mttmMs: recMeta?.mttr_ms || 0,
+            aiSummary: `Blokir sementara WAF untuk IP ${ip} dinormalisasi otomatis via playbook_recovery.yml.`
+          }).catch(() => {});
+          broadcast({ type: 'ddos_status_reset', data: { status: 'NORMAL', mitigation_level: 0, timestamp: Date.now() } });
+        });
+      }).catch(() => {});
+    }
     return null;
   }
 
-  wafCooldowns.set(key, now);
+  wafCooldowns.set(key, { ts: now, hits: 1, ansibleTriggered: false });
   if (wafCooldowns.size > 500) {
-    for (const [k, ts] of wafCooldowns.entries()) {
-      if (now - ts > WAF_COOLDOWN_MS) wafCooldowns.delete(k);
+    for (const [k, item] of wafCooldowns.entries()) {
+      if (now - item.ts > WAF_COOLDOWN_MS) wafCooldowns.delete(k);
     }
   }
 
