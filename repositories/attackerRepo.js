@@ -119,6 +119,7 @@ const attackerRepo = {
         distribution: [
           { os: 'Windows', count: 0, percentage: 0 },
           { os: 'Linux', count: 0, percentage: 0 },
+          { os: 'Ubuntu', count: 0, percentage: 0 },
           { os: 'macOS', count: 0, percentage: 0 },
           { os: 'Android', count: 0, percentage: 0 },
           { os: 'Bots & Scripts', count: 0, percentage: 0 }
@@ -130,7 +131,8 @@ const attackerRepo = {
       SELECT
         CASE
           WHEN device_os LIKE '%Windows%' THEN 'Windows'
-          WHEN device_os LIKE '%Linux%' OR device_os LIKE '%Ubuntu%' OR device_os LIKE '%Debian%' THEN 'Linux'
+          WHEN device_os LIKE '%Ubuntu%' THEN 'Ubuntu'
+          WHEN device_os LIKE '%Linux%' OR device_os LIKE '%Debian%' THEN 'Linux'
           WHEN device_os LIKE '%macOS%' OR device_os LIKE '%Mac%' THEN 'macOS'
           WHEN device_os LIKE '%Android%' THEN 'Android'
           ELSE 'Bots & Scripts'

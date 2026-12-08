@@ -30,7 +30,7 @@ function classifyDevice(userAgent = '', rawTtl = null, vector = '') {
     return { os: 'macOS Sonoma', type: 'desktop' };
   }
   if (ua.includes('ubuntu')) {
-    return { os: 'Ubuntu Linux 24.04', type: 'desktop' };
+    return { os: 'Ubuntu 24.04', type: 'desktop' };
   }
   if (ua.includes('linux') || ua.includes('x11')) {
     return { os: 'Linux (Debian / Kali)', type: 'desktop' };

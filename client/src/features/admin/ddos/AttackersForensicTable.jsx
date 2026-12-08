@@ -7,6 +7,7 @@ const OS_FILTER_BUTTONS = [
   { id: 'all', label: 'Semua OS' },
   { id: 'Windows', label: 'Windows' },
   { id: 'Linux', label: 'Linux' },
+  { id: 'Ubuntu', label: 'Ubuntu' },
   { id: 'Android', label: 'Android' },
   { id: 'macOS', label: 'macOS' },
   { id: 'Bot', label: 'Bot / Script' }

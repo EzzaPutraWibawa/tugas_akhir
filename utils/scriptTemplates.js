@@ -92,7 +92,11 @@ if [ -n "\${ANDROID_ROOT:-}" ] || [ -d "/data/data/com.termux" ]; then
 elif [ "$OS_NAME" = "Darwin" ]; then
   UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 14_4) AppleWebKit/605.1.15 Version/17.4 Safari/605.1.15"
 elif [ "$OS_NAME" = "Linux" ]; then
-  UA="Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0"
+  if grep -qi "ubuntu" /etc/os-release 2>/dev/null; then
+    UA="Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0"
+  else
+    UA="Mozilla/5.0 (X11; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0"
+  fi
 fi
 echo "=========================================================="
 echo " ServerPulse Universal Device Tester (Zero-Install cURL)"

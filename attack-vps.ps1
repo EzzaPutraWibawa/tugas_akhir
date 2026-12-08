@@ -4,7 +4,7 @@ param(
     [string]$Mode = "http-flood",
     [int]$Count = 35,
     [int]$DelayMs = 40,
-    [ValidateSet("windows", "linux", "macos", "android")]
+    [ValidateSet("windows", "linux", "ubuntu", "macos", "android")]
     [string]$Profile = "windows",
     [int]$RecoveryWait = 0,
     [switch]$DryRun
@@ -54,7 +54,8 @@ function Get-UserAgentProfile {
     param([string]$SelectedProfile)
     switch ($SelectedProfile) {
         "windows" { return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0" }
-        "linux"   { return "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0" }
+        "linux"   { return "Mozilla/5.0 (X11; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0" }
+        "ubuntu"  { return "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0" }
         "macos"   { return "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_4) AppleWebKit/605.1.15 Version/17.4 Safari/605.1.15" }
         "android" { return "Mozilla/5.0 (Linux; Android 14; Termux Mobile) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36" }
     }
