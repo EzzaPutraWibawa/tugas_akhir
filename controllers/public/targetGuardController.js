@@ -36,6 +36,7 @@ async function handleCloudTarget(req, res) {
     ip, userAgent: ua, deviceOs: classInfo.os, deviceType: classInfo.type, targetPort,
     country: isLocalOrMesh ? 'Local Testbed' : 'Indonesia', countryCode: 'ID',
     isp: ip.startsWith('100.') ? 'Tailscale Mesh Network' : isLocalOrMesh ? 'Local Lab Network' : 'Public Internet / Mobile ISP',
+    serverIp: req.hostname || '70-153-26-64.sslip.io',
     threshold, windowMs, blockDurationMs
   });
 
@@ -43,7 +44,7 @@ async function handleCloudTarget(req, res) {
     if (result.newlyTriggered) {
       const cloudSummary = `Cloud Guard memblokir IP ${ip} (${classInfo.os}) dengan ${result.count} req/${Math.round(windowMs / 1000)}s.`;
       Notifier.sendDdosAlert({
-        incidentId: result.incidentId, serverName: 'Cloud Edge Guard (Netlify)',
+        incidentId: result.incidentId, serverName: 'Cloud Edge Guard (ServerPulse)',
         attackType: 'Layer 7 HTTP Request Flood (Cloud Edge Guard)', level: 3, status: 'SELF_HEALED',
         attackersCount: 1, topIp: ip, mttmMs: 0, aiSummary: cloudSummary
       }).catch(() => {});

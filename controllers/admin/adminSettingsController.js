@@ -9,7 +9,35 @@ const PORT = process.env.PORT || 3000;
 
 async function getIncidents(req, res) {
   const limit = parseInt(req.query.limit, 10) || 50;
-  res.json(await DB.getIncidents(limit));
+  const [availIncidents, ddosIncidents, servers] = await Promise.all([
+    DB.getIncidents(limit),
+    DB.getDdosIncidents(limit),
+    DB.getServers()
+  ]);
+
+  const serverNames = Object.fromEntries(servers.map((s) => [s.id, s.name]));
+  const mappedDdos = ddosIncidents.map((d) => {
+    const startedAt = Number(d.detected_at || d.created_at || Date.now());
+    const resolvedAt = d.recovered_at
+      ? Number(d.recovered_at)
+      : ((d.status === 'SELF_HEALED' || d.status === 'NORMAL') ? Number(d.mitigated_at || d.created_at || startedAt) : null);
+    const rawDurationMs = Number(d.mttr_ms) > 0 ? Number(d.mttr_ms) : Number(d.mttm_ms || 0);
+    return {
+      id: `ddos-${d.incident_id}`,
+      server_id: d.server_id,
+      server_name: serverNames[d.server_id] || d.server_id || 'Local Monitoring Host',
+      event_type: d.attack_type || 'DDoS Incident',
+      details: d.ai_summary || `${d.incident_id} (${d.status})`,
+      started_at: startedAt,
+      resolved_at: resolvedAt,
+      duration_seconds: rawDurationMs > 0 ? Math.max(1, Math.round(rawDurationMs / 1000)) : null
+    };
+  });
+
+  const combined = [...availIncidents, ...mappedDdos]
+    .sort((a, b) => Number(b.started_at || 0) - Number(a.started_at || 0))
+    .slice(0, limit);
+  res.json(combined);
 }
 
 async function getSettings(req, res) {

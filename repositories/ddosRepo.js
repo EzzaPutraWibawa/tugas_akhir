@@ -149,7 +149,7 @@ const ddosRepo = {
     let sql = `
       SELECT id, incident_id, server_id, detected_at, created_at
       FROM ddos_incidents
-      WHERE recovered_at IS NULL AND status != 'NORMAL'`;
+      WHERE recovered_at IS NULL AND status != 'NORMAL' AND incident_id NOT LIKE 'CLOUD-%'`;
     const args = [];
     if (serverId) {
       sql += ' AND server_id = ?';
@@ -159,8 +159,11 @@ const ddosRepo = {
     const latest = await queryGet(sql, args);
     if (!latest) return null;
 
+    const MAX_MEASURABLE_MTTR_MS = 3600 * 1000;
     const startTs = Number(latest.detected_at || latest.created_at || recoveredAt);
-    const mttrMs = Math.max(0, recoveredAt - startTs);
+    const elapsedMs = Math.max(0, recoveredAt - startTs);
+    // Ignore stale manual recoveries (> 1h old) so idle gaps do not distort MTTR averages
+    const mttrMs = elapsedMs <= MAX_MEASURABLE_MTTR_MS ? elapsedMs : 0;
     await queryRun(
       "UPDATE ddos_incidents SET recovered_at = ?, mttr_ms = ?, status = 'NORMAL' WHERE id = ?",
       [recoveredAt, mttrMs, latest.id]

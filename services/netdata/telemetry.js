@@ -72,10 +72,10 @@ function mapNetdataMetrics(cpuData, ramData, netData, alarmsData, fallbackTeleme
     const totalMb = usedMb + freeMb + cachedMb + buffersMb;
     if (totalMb > 0) {
       ram = {
-        percent: Math.min(100, Math.round(((usedMb + cachedMb) / totalMb) * 1000) / 10),
-        used_gb: Math.round(((usedMb + cachedMb) / 1024) * 10) / 10,
+        percent: Math.min(100, Math.round((usedMb / totalMb) * 1000) / 10),
+        used_gb: Math.round((usedMb / 1024) * 10) / 10,
         total_gb: Math.round((totalMb / 1024) * 10) / 10,
-        free_gb: Math.round((freeMb / 1024) * 10) / 10
+        free_gb: Math.round(((freeMb + cachedMb + buffersMb) / 1024) * 10) / 10
       };
     }
   }

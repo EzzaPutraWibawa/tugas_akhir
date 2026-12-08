@@ -12,6 +12,7 @@ const cloudGuardRepo = {
     country = 'Indonesia',
     countryCode = 'ID',
     isp = 'Public Internet Client',
+    serverIp = 'Cloud Edge Guard',
     threshold = 12,
     windowMs = 10000,
     blockDurationMs = 60000
@@ -61,7 +62,7 @@ const cloudGuardRepo = {
       await ddosRepo.saveDdosIncident({
         incident_id: incidentId,
         server_id: guardServerId,
-        server_ip: 'tugas-akhir-113.netlify.app',
+        server_ip: serverIp,
         attack_type: 'Layer 7 HTTP Request Flood (Cloud Edge Guard)',
         mitigation_level: 3,
         confidence_score: 99.7,
