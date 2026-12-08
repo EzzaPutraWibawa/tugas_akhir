@@ -104,6 +104,7 @@ chmod 600 "${ENV_FILE}"
 # 4. Install NPM & Build Frontend React + Vite
 echo "[4/7] Membangun aplikasi ServerPulse & frontend React (dist/)..."
 cd "${APP_DIR}"
+NODE_BIN="$(command -v node)"
 npm install --include=dev
 npm run build
 
@@ -147,7 +148,7 @@ Type=simple
 User=root
 WorkingDirectory=${APP_DIR}
 EnvironmentFile=${ENV_FILE}
-ExecStart=/usr/bin/node ${APP_DIR}/server.js
+ExecStart=${NODE_BIN} ${APP_DIR}/server.js
 Restart=always
 RestartSec=3
 StandardOutput=journal

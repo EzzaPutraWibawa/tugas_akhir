@@ -23,3 +23,5 @@ desktop.ini
 # Vite build output & temporary test DBs
 dist/
 tmp_*.db*
+*.pem
+*.key
