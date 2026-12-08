@@ -125,7 +125,7 @@ export function AttackersForensicTable({
                   </td>
                   <td className="px-4 py-3">
                     <div className="font-semibold text-slate-800">{a.attack_vector || 'HTTP Flood'}</div>
-                    <div className="text-[11px] font-mono text-slate-500">{a.server_id || 'local-host'} :{a.target_port || 80}</div>
+                    <div className="text-[11px] font-mono text-slate-500">{a.server_name || a.server_id || 'Azure VPS ServerPulse'} :{a.target_port || 80}</div>
                   </td>
                   <td className="px-4 py-3 font-mono font-bold text-slate-900">{a.request_count}</td>
                   <td className="px-4 py-3 text-[11px] text-slate-600">

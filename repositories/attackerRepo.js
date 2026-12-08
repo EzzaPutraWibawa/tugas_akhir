@@ -74,34 +74,38 @@ const attackerRepo = {
   },
 
   async getFilteredAttackers(options = {}) {
-    let sql = 'SELECT * FROM attacker_profiles WHERE 1=1';
+    let sql = `
+      SELECT a.*, s.name AS server_name
+      FROM attacker_profiles a
+      LEFT JOIN servers s ON a.server_id = s.id
+      WHERE 1=1`;
     const params = [];
 
     if (options.server_id && options.server_id !== 'all') {
-      sql += ' AND server_id = ?';
+      sql += ' AND a.server_id = ?';
       params.push(options.server_id);
     } else if (Array.isArray(options.allowed_server_ids)) {
       if (options.allowed_server_ids.length === 0) return [];
       const ph = options.allowed_server_ids.map(() => '?').join(', ');
-      sql += ` AND server_id IN (${ph})`;
+      sql += ` AND a.server_id IN (${ph})`;
       params.push(...options.allowed_server_ids);
     }
 
     if (options.os && options.os !== 'all') {
-      sql += ' AND device_os LIKE ?';
+      sql += ' AND a.device_os LIKE ?';
       params.push(`%${options.os}%`);
     }
     if (options.level && options.level !== 'all') {
-      sql += ' AND action_taken LIKE ?';
+      sql += ' AND a.action_taken LIKE ?';
       params.push(`%${options.level}%`);
     }
     if (options.search) {
-      sql += ' AND (ip_address LIKE ? OR country LIKE ? OR isp LIKE ? OR attack_vector LIKE ? OR asn_number LIKE ?)';
+      sql += ' AND (a.ip_address LIKE ? OR a.country LIKE ? OR a.isp LIKE ? OR a.attack_vector LIKE ? OR a.asn_number LIKE ? OR s.name LIKE ?)';
       const term = `%${options.search}%`;
-      params.push(term, term, term, term, term);
+      params.push(term, term, term, term, term, term);
     }
 
-    sql += ' ORDER BY created_at DESC LIMIT ?';
+    sql += ' ORDER BY a.created_at DESC LIMIT ?';
     params.push(options.limit || 100);
     return queryAll(sql, params);
   },

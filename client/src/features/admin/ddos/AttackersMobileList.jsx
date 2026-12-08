@@ -56,7 +56,7 @@ export function AttackersMobileList({ attackers }) {
             <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-slate-500">
               <span className="inline-flex items-center gap-1 truncate">
                 <Server className="w-3 h-3 text-indigo-500 shrink-0" />
-                {a.server_id || 'local-host'} :{a.target_port || 80}
+                {a.server_name || a.server_id || 'Azure VPS ServerPulse'} :{a.target_port || 80}
               </span>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shrink-0">
                 {a.action_taken}
