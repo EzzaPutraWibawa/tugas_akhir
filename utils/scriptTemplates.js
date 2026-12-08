@@ -3,7 +3,7 @@ function buildInstallSh({ token, targetPort, ports, firewall, asService, serverU
   const serviceBlock = asService ? `
 if [ "\${EUID:-1}" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
   echo "[3/3] Memasang service systemd (serverpulse-agent.service)..."
-  cat <<'UNIT' > /etc/systemd/system/serverpulse-agent.service
+  cat <<UNIT > /etc/systemd/system/serverpulse-agent.service
 [Unit]
 Description=ServerPulse Enterprise Remote Agent & Closed-Loop Guard
 After=network-online.target
