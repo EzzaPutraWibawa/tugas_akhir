@@ -4,7 +4,7 @@ const { getIndonesianDateTime } = require('../utils/dateTime');
 const attackerRepo = {
   async ingestLiveAttacker(data) {
     const ip = data.ip_address || data.ip || '127.0.0.1';
-    const server_id = data.server_id || 'node-nginx-wsl';
+    const server_id = data.server_id || 'local-host';
     const incident_id = data.incident_id || ('LIVE-' + new Date().toISOString().slice(0, 10).replace(/-/g, ''));
     const timeInfo = getIndonesianDateTime(Date.now());
 

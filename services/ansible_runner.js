@@ -60,7 +60,7 @@ class AnsibleRunnerService {
   async executeMitigation(level = 1, options = {}) {
     const lvl = parseInt(level) || 1;
     const targetHost = options.targetHost || options.targetIp || 'target_server';
-    const serverLabel = options.serverName || options.targetHost || 'zaa-virtualbox';
+    const serverLabel = options.serverName || options.targetHost || 'local-host';
     let playbookName = 'playbook_l3.yml';
     let levelTitle = 'Level 1: Layer 3 ICMP / Packet Flood Rate-Limiting';
 
@@ -124,7 +124,7 @@ class AnsibleRunnerService {
   // Execute recovery / normalization (Level 0)
   async executeRecovery(options = {}) {
     const targetHost = options.targetHost || options.targetIp || 'target_server';
-    const serverLabel = options.serverName || options.targetHost || 'zaa-virtualbox';
+    const serverLabel = options.serverName || options.targetHost || 'local-host';
     const playbookName = 'playbook_recovery.yml';
     const cmd = this.buildPlaybookCommand(playbookName, targetHost);
 
@@ -154,7 +154,7 @@ class AnsibleRunnerService {
     });
   }
 
-  generateSimulatedAnsibleOutput(level, playbook, serverLabel = 'zaa-virtualbox') {
+  generateSimulatedAnsibleOutput(level, playbook, serverLabel = 'local-host') {
     const now = new Date().toISOString();
     if (level === 1) {
       return `PLAY [Mitigasi Serangan DDoS Level 1 (Layer 3 - ICMP / Packet Flood)] ******************
@@ -204,7 +204,7 @@ ${serverLabel.padEnd(28)} : ok=5    changed=3    unreachable=0    failed=0    sk
     }
   }
 
-  generateRecoveryOutput(serverLabel = 'zaa-virtualbox') {
+  generateRecoveryOutput(serverLabel = 'local-host') {
     return `PLAY [Pemulihan & Normalisasi Status Self-Healing] *****************************
 TASK [Gathering Facts] *********************************************************
 ok: [${serverLabel}]

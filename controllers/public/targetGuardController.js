@@ -125,20 +125,23 @@ async function handleWebhook(req, res) {
     else if (alarmName.includes('l4') || alarmName.includes('syn') || alarmName.includes('tcpsock')) { level = 2; attackType = 'Layer 4 TCP SYN Flood'; }
     else if (alarmName.includes('l7') || alarmName.includes('http') || alarmName.includes('nginx')) { level = 3; attackType = 'Layer 7 HTTP Request Flood'; }
 
+    const targetSrv = await DB.getServerById(alert.server_id || 'local-host');
+    const resolvedServerId = targetSrv?.id || 'local-host';
+    const resolvedServerName = targetSrv?.name || host;
     const detectedAt = Date.now();
-    const execResult = await AnsibleRunner.executeMitigation(level, { targetHost: host, serverName: host });
+    const execResult = await AnsibleRunner.executeMitigation(level, { targetHost: host, serverName: resolvedServerName });
     const mitigatedAt = Date.now();
     const mttmMs = Math.max(1, mitigatedAt - detectedAt);
     const playbookDurationMs = execResult.duration_ms || mttmMs;
     const incidentId = 'WH-' + mitigatedAt.toString().slice(-6);
-    const capturedAttackers = await extractRealAttackers({ attackType, actionTaken: 'BLOCKED_IPSET', serverId: 'node-nginx-wsl' });
+    const capturedAttackers = await extractRealAttackers({ attackType, actionTaken: 'BLOCKED_IPSET', serverId: resolvedServerId });
     const analysis = await AIAnalyst.analyzeIncident({
       incidentId, attackType, level, alarmName, playbook: execResult.playbook,
       attackers: capturedAttackers, mttmMs, playbookDurationMs
     });
 
     await DB.saveDdosIncident({
-      incident_id: incidentId, server_id: 'node-nginx-wsl', server_ip: host, attack_type: attackType,
+      incident_id: incidentId, server_id: resolvedServerId, server_ip: host, attack_type: attackType,
       mitigation_level: level, confidence_score: 99.6, status: 'SELF_HEALED', ai_summary: analysis.summary,
       health_probe: { status: 'HEALTHY', http_code: 200, response_time_ms: 18 },
       detected_at: detectedAt, mitigated_at: mitigatedAt, mttm_ms: mttmMs,
@@ -181,7 +184,7 @@ async function ingestTelemetry(req, res) {
   const carrier = data.isp || (clientIp.startsWith('100.') ? 'Tailscale Mesh (Cellular Overlay)' : 'Indonesian Mobile Carrier (Telkomsel/Indosat/XL)');
 
   const rowId = await DB.ingestLiveAttacker({
-    ip_address: clientIp, server_id: data.server_id || 'node-nginx-wsl', incident_id: data.incident_id,
+    ip_address: clientIp, server_id: data.server_id || 'local-host', incident_id: data.incident_id,
     country: data.country || 'Indonesia', country_code: data.country_code || 'ID', isp: carrier,
     request_count: data.request_count || data.total_requests || 50,
     attack_vector: data.attack_vector || data.role || 'Distributed DDoS Flood',

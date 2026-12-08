@@ -11,6 +11,19 @@
       args:
         executable: /bin/bash
 
+    - name: Ensure Nginx snippets directory exists
+      file:
+        path: /etc/nginx/snippets
+        state: directory
+        mode: '0755'
+
+    - name: Disable Layer 7 rate limiting directive in active Nginx snippet
+      copy:
+        dest: /etc/nginx/snippets/serverpulse_l7_active.conf
+        mode: '0644'
+        content: |
+          # inactive (Level 0 NORMAL)
+
     - name: Remove temporary Nginx rate limit config
       file:
         path: /etc/nginx/conf.d/rate_limit.conf

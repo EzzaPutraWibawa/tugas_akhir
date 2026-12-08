@@ -32,9 +32,24 @@ function enrichAttackerProfiles(attackers = [], attackType = '', defaultServerId
   });
 }
 
-async function extractRealAttackers({ attackType, actionTaken, serverId = 'node-nginx-wsl', limit = 10 }) {
+async function resolvePrimaryServer(preferredId = null) {
+  try {
+    if (preferredId) {
+      const exact = await DB.getServerById(preferredId);
+      if (exact) return exact;
+    }
+    const localHost = await DB.getServerById('local-host');
+    if (localHost) return localHost;
+    const servers = await DB.getServers();
+    if (servers.length > 0) return servers[0];
+  } catch (_) {}
+  return { id: 'local-host', name: 'Local Monitoring Host' };
+}
+
+async function extractRealAttackers({ attackType, actionTaken, serverId = null, limit = 10 }) {
+  const targetSrv = await resolvePrimaryServer(serverId);
   const rawAttackers = await ForensicExtractor.extractTopAttackers({ attackType, actionTaken, limit });
-  return enrichAttackerProfiles(rawAttackers, attackType, serverId, actionTaken);
+  return enrichAttackerProfiles(rawAttackers, attackType, targetSrv.id, actionTaken);
 }
 
 let lastAlarmCheck = 0;
@@ -48,19 +63,23 @@ async function handleAutoAlarm(topAlarm) {
 
   console.log(`[Closed-Loop Auto] Alarm Netdata terdeteksi: ${topAlarm.name} (Level ${topAlarm.level}). Memicu mitigasi otomatis...`);
   const detectedAt = Date.now();
-  const execResult = await AnsibleRunner.executeMitigation(topAlarm.level);
+  const targetSrv = await resolvePrimaryServer();
+  const execResult = await AnsibleRunner.executeMitigation(topAlarm.level, {
+    targetHost: targetSrv.target || 'localhost',
+    serverName: targetSrv.name || 'Local Monitoring Host'
+  });
   const mitigatedAt = Date.now();
   const mttmMs = Math.max(1, mitigatedAt - detectedAt);
   const playbookDurationMs = execResult.duration_ms || mttmMs;
   const incidentId = 'AUTO-' + mitigatedAt.toString().slice(-6);
-  const capturedAttackers = await extractRealAttackers({ attackType: topAlarm.type, actionTaken: 'BLOCKED_IPSET', serverId: 'node-nginx-wsl' });
+  const capturedAttackers = await extractRealAttackers({ attackType: topAlarm.type, actionTaken: 'BLOCKED_IPSET', serverId: targetSrv.id });
   const analysis = await AIAnalyst.analyzeIncident({
     incidentId, attackType: topAlarm.type, level: topAlarm.level, alarmName: topAlarm.name,
     playbook: execResult.playbook, attackers: capturedAttackers, mttmMs, playbookDurationMs
   });
 
   await DB.saveDdosIncident({
-    incident_id: incidentId, server_id: 'node-nginx-wsl', attack_type: topAlarm.type,
+    incident_id: incidentId, server_id: targetSrv.id, attack_type: topAlarm.type,
     mitigation_level: topAlarm.level, confidence_score: 99.5, status: 'SELF_HEALED',
     ai_summary: analysis.summary, health_probe: { status: 'HEALTHY', http_code: 200, response_time_ms: 19 },
     detected_at: detectedAt, mitigated_at: mitigatedAt, mttm_ms: mttmMs,
@@ -68,7 +87,7 @@ async function handleAutoAlarm(topAlarm) {
   });
 
   Notifier.sendDdosAlert({
-    incidentId, serverName: 'node-nginx-wsl', attackType: topAlarm.type, level: topAlarm.level,
+    incidentId, serverName: targetSrv.name || targetSrv.id, attackType: topAlarm.type, level: topAlarm.level,
     status: 'SELF_HEALED', attackersCount: capturedAttackers.length,
     topIp: capturedAttackers[0]?.ip || null, mttmMs, aiSummary: analysis.summary
   }).catch(() => {});
@@ -88,10 +107,11 @@ async function handleManualAlarm(topAlarm, now) {
   lastManualAlertTime = now;
   console.log(`[Manual Mode Alert] Alarm Netdata terdeteksi: ${topAlarm.name} (Level ${topAlarm.level}). Menampilkan peringatan ke operator.`);
   const incidentId = 'WARN-' + now.toString().slice(-6);
-  const capturedAttackers = await extractRealAttackers({ attackType: topAlarm.type, actionTaken: 'PENDING_MITIGATION', serverId: 'node-nginx-wsl' });
+  const targetSrv = await resolvePrimaryServer();
+  const capturedAttackers = await extractRealAttackers({ attackType: topAlarm.type, actionTaken: 'PENDING_MITIGATION', serverId: targetSrv.id });
 
   await DB.saveDdosIncident({
-    incident_id: incidentId, server_id: 'node-nginx-wsl', attack_type: topAlarm.type,
+    incident_id: incidentId, server_id: targetSrv.id, attack_type: topAlarm.type,
     mitigation_level: topAlarm.level, confidence_score: 98.9, status: 'DETECTED',
     ai_summary: `Peringatan: Terdeteksi serangan ${topAlarm.type} pada port target! Sistem dalam Mode Manual, silakan picu mitigasi Level ${topAlarm.level}.`,
     health_probe: { status: 'DEGRADED', http_code: 200, response_time_ms: 110 },
@@ -100,7 +120,7 @@ async function handleManualAlarm(topAlarm, now) {
 
   Notifier.sendDdosAlert({
     incidentId,
-    serverName: 'node-nginx-wsl',
+    serverName: targetSrv.name || targetSrv.id,
     attackType: topAlarm.type,
     level: topAlarm.level,
     status: 'DETECTED',
@@ -143,10 +163,11 @@ function startBackgroundObserver() {
             clearStreakCount = 0;
             hasObservedNetdataAlarm = false;
             console.log('[Closed-Loop Self-Healing] Kondisi lalu lintas tenang terkonfirmasi (3x cek). Memulihkan ke NORMAL...');
-            await AnsibleRunner.executeRecovery();
+            const targetSrv = await resolvePrimaryServer();
+            await AnsibleRunner.executeRecovery({ targetHost: targetSrv.target || 'localhost', serverName: targetSrv.name || 'Local Monitoring Host' });
             const recMeta = await DB.markLatestIncidentRecovered(Date.now());
             Notifier.sendDdosAlert({
-              incidentId: recMeta?.incident_id || 'RECOVERY', serverName: 'node-nginx-wsl',
+              incidentId: recMeta?.incident_id || 'RECOVERY', serverName: targetSrv.name || targetSrv.id,
               attackType: 'Recovery Normalization', level: 0, status: 'NORMAL',
               mttmMs: recMeta?.mttr_ms || 0,
               aiSummary: 'Lalu lintas kembali tenang selama 3 siklus berturut-turut. Pertahanan dinormalisasi ke Level 0.'

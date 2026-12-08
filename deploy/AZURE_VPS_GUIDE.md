@@ -55,7 +55,20 @@ Pilih salah satu mode instalasi berikut:
    Pastikan bertuliskan **`active (running)`**. Service ini akan menyala otomatis **24 jam non-stop** meski jendela SSH ditutup atau VPS di-reboot.
 2. Matikan `node server.js` lokal di laptop (jika menyala) agar **Bot Telegram** hanya dipolling oleh VPS dan tidak terjadi `409 Conflict`.
 3. Buka URL publik VPS Anda (`https://<IP-anda>.sslip.io` atau `http://<IP-anda>`) di browser PC dan HP!
-4. Untuk menguji serangan nyata dari Termux HP langsung ke Azure VPS:
+4. Untuk menguji serangan nyata dari **Laptop Windows (PowerShell)** ke Azure VPS (`https://70-153-26-64.sslip.io`):
+   ```powershell
+   cd C:\Users\Zaa\Documents\NGAMPS\SEMESTER_7\Tugas_Akhir_1\server-monitoring-app
+   .\attack-vps.ps1
+   ```
+   Opsi tambahan:
+   ```powershell
+   # Uji profil Linux + verifikasi pemulihan otomatis setelah cooldown 65 detik
+   .\attack-vps.ps1 -Profile linux -RecoveryWait 65
+
+   # Cek target aktif tanpa mengirim trafik burst
+   .\attack-vps.ps1 -DryRun
+   ```
+5. Untuk menguji serangan nyata dari **Termux HP** langsung ke Azure VPS:
    ```bash
    curl -sSL "https://<IP-anda>.sslip.io/attack-fleet.sh" | bash
    ```

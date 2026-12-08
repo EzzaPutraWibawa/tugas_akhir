@@ -61,6 +61,21 @@ function injectForwardedHeaders(chunk, remoteIp) {
 }
 
 function detectTailscaleIp() {
+  if (process.env.ENABLE_TAILSCALE_BRIDGE === 'false') return null;
+
+  if (process.platform !== 'win32') {
+    try {
+      if (!fs.existsSync('/usr/bin/tailscale') && !fs.existsSync('/usr/sbin/tailscale')) {
+        return null;
+      }
+      const linuxOutput = execSync('tailscale ip -4', { timeout: 2000, encoding: 'utf-8' }).trim();
+      if (linuxOutput && linuxOutput.startsWith('100.')) {
+        return linuxOutput.split('\n')[0].trim();
+      }
+    } catch (_) {}
+    return null;
+  }
+
   try {
     const cliOutput = execSync('"C:\\Program Files\\Tailscale\\tailscale.exe" ip -4', { timeout: 3000, encoding: 'utf-8' }).trim();
     if (cliOutput && cliOutput.startsWith('100.')) {
@@ -194,10 +209,11 @@ function startBridge(targetPort = 80, localPort = 80) {
 }
 
 function getStatus() {
-  if (!tailscaleIp) {
+  const bridgeDisabled = process.env.ENABLE_TAILSCALE_BRIDGE === 'false';
+  if (!bridgeDisabled && !tailscaleIp) {
     tailscaleIp = detectTailscaleIp();
   }
-  if (detectedLanIps.length === 0) {
+  if (!bridgeDisabled && detectedLanIps.length === 0) {
     detectedLanIps = detectLanIps();
   }
   const targetUrls = activeBindings.map((b) => `http://${b.replace(/:80$/, '')}`);

@@ -3,6 +3,12 @@
   hosts: all
   become: yes
   tasks:
+    - name: Ensure Nginx snippets directory exists
+      file:
+        path: /etc/nginx/snippets
+        state: directory
+        mode: '0755'
+
     - name: Install Nginx dynamic HTTP rate limit configuration (loopback exempt)
       copy:
         dest: /etc/nginx/conf.d/rate_limit.conf
@@ -19,6 +25,13 @@
           }
           limit_req_zone $sp_limit_key zone=serverpulse_l7:10m rate=10r/s;
           limit_req_status 429;
+
+    - name: Enable Layer 7 rate limiting directive in active Nginx site snippet
+      copy:
+        dest: /etc/nginx/snippets/serverpulse_l7_active.conf
+        mode: '0644'
+        content: |
+          limit_req zone=serverpulse_l7 burst=20 nodelay;
 
     - name: Validate and reload Nginx configuration
       shell: nginx -t && systemctl reload nginx

@@ -96,8 +96,9 @@ async function startServer() {
     TelegramBot.startBot().catch(() => {});
   }
 
+  const listenArgs = process.env.HOST ? [PORT, process.env.HOST] : [PORT];
   await new Promise((resolve) => {
-    server.listen(PORT, () => {
+    server.listen(...listenArgs, () => {
       const dbInfo = DB.getConnectionInfo();
       console.log('====================================================');
       console.log('[READY] ServerPulse Modern Cyber-SOC Dashboard Aktif');

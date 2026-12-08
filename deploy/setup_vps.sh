@@ -28,15 +28,14 @@ echo "=========================================================="
 echo "  ServerPulse Cyber-SOC Azure VPS 24/7 Provisioner"
 echo "=========================================================="
 
-# 1. Buat Swap 2GB jika belum ada agar npm build aman di VM RAM kecil
-if ! swapon --show | grep -q '/swapfile'; then
-  MEM_MB=$(free -m | awk '/^Mem:/{print $2}')
-  if [ "${MEM_MB:-0}" -lt 3000 ]; then
-    echo "[1/7] Menambahkan 2GB swapfile..."
-    fallocate -l 2G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=2048
-    chmod 600 /swapfile
-    mkswap /swapfile
-    swapon /swapfile
+# 1. Buat Swap 2GB jika belum ada agar npm build dan beban puncak aman
+if ! /sbin/swapon --show 2>/dev/null | grep -q '/swapfile'; then
+  echo "[1/7] Menambahkan 2GB swapfile..."
+  fallocate -l 2G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=2048
+  chmod 600 /swapfile
+  mkswap /swapfile
+  /sbin/swapon /swapfile
+  if ! grep -q '^/swapfile ' /etc/fstab; then
     echo '/swapfile none swap sw 0 0' >> /etc/fstab
   fi
 fi
@@ -91,6 +90,7 @@ fi
 
 cat > "${ENV_FILE}" <<EOF
 PORT=3000
+HOST=127.0.0.1
 NODE_ENV=production
 TURSO_DATABASE_URL=${TURSO_URL}
 TURSO_AUTH_TOKEN=${TURSO_TOKEN}
@@ -107,9 +107,17 @@ cd "${APP_DIR}"
 NODE_BIN="$(command -v node)"
 npm install --include=dev
 npm run build
+if [ "${RUN_USER}" != "root" ] && id "${RUN_USER}" >/dev/null 2>&1; then
+  chown -R "${RUN_USER}:${RUN_USER}" "${APP_DIR}"
+fi
 
-# 5. Konfigurasi Nginx Reverse Proxy + WebSocket + Real-IP
+# 5. Konfigurasi Nginx Reverse Proxy + WebSocket + Real-IP + Loopback stub_status
 echo "[5/7] Memasang konfigurasi Nginx Reverse Proxy..."
+mkdir -p /etc/nginx/snippets
+if [ ! -f /etc/nginx/snippets/serverpulse_l7_active.conf ]; then
+  echo "# inactive (Level 0 NORMAL)" > /etc/nginx/snippets/serverpulse_l7_active.conf
+fi
+cp "${APP_DIR}/infra/monitoring/nginx_stub_status.conf" /etc/nginx/conf.d/stub_status.conf
 cp "${APP_DIR}/infra/monitoring/nginx_vps_site.conf" /etc/nginx/sites-available/serverpulse
 sed -i "s/server_name _;/server_name ${PUBLIC_HOST} _;/" /etc/nginx/sites-available/serverpulse
 rm -f /etc/nginx/sites-enabled/default
@@ -124,14 +132,19 @@ if [ "${ENABLE_HTTPS}" = "true" ]; then
   certbot --nginx -d "${PUBLIC_HOST}" --non-interactive --agree-tos --register-unsafely-without-email --redirect || true
 fi
 
-# 6. Konfigurasi Netdata Webhook & Alarm DDoS
+# 6. Konfigurasi Netdata Webhook, Alarm DDoS, & Collector nginx_local
 echo "[6/7] Menyambungkan Netdata alarms dan webhook lokal..."
 if [ -d /etc/netdata ]; then
   mkdir -p /etc/netdata/health.d /etc/netdata/go.d /etc/netdata/python.d
   cp "${APP_DIR}/infra/monitoring/ddos_alarms.conf" /etc/netdata/health.d/ddos_alarms.conf
   cp "${APP_DIR}/infra/monitoring/netdata_webhook.conf" /etc/netdata/health_alarm_notify.conf
   cp "${APP_DIR}/infra/monitoring/netdata_nginx.conf" /etc/netdata/go.d/nginx.conf
+  cp "${APP_DIR}/infra/monitoring/netdata_nginx.conf" /etc/netdata/python.d/nginx_local.conf
   cp "${APP_DIR}/infra/monitoring/netdata_weblog.conf" /etc/netdata/go.d/web_log.conf
+  if [ -d /usr/lib/netdata/python.d ]; then
+    cp "${APP_DIR}/infra/monitoring/netdata_nginx_local.chart.py" /usr/lib/netdata/python.d/nginx_local.chart.py
+    chmod 644 /usr/lib/netdata/python.d/nginx_local.chart.py
+  fi
   systemctl enable netdata || true
   systemctl restart netdata || true
 fi
