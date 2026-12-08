@@ -1,5 +1,7 @@
 param(
     [string]$HubUrl = "https://70-153-26-64.sslip.io",
+    [ValidateSet("http-flood", "recon-scan", "web-sqli", "judol-spam", "mixed")]
+    [string]$Mode = "http-flood",
     [int]$Count = 35,
     [int]$DelayMs = 40,
     [ValidateSet("windows", "linux", "macos", "android")]
@@ -114,11 +116,25 @@ $HubHost = ([Uri]$BaseUrl).Host
 $ViaPublicHub = -not (Test-PrivateOrMeshHost -HostName $HubHost)
 $UserAgent = Get-UserAgentProfile -SelectedProfile $Profile
 
+function Get-AttackUrlsForMode {
+    param([string]$SelectedMode, [string]$BaseUrl, [string]$PrimaryTarget)
+    $recon = @("$BaseUrl/.env", "$BaseUrl/.git/config", "$BaseUrl/wp-login.php", "$BaseUrl/config.php", "$BaseUrl/dump.sql", "$BaseUrl/backup.sql")
+    $sqli = @("$BaseUrl/api/target?q=' OR 1=1", "$BaseUrl/api/target?id=1 UNION SELECT username FROM admin_users", "$BaseUrl/api/target?file=../../etc/passwd", "$BaseUrl/api/target?name=<script>alert(1)</script>")
+    $judol = @("$BaseUrl/api/target?promo=slot-gacor", "$BaseUrl/api/target?ref=maxwin-togel", "$BaseUrl/api/target?bonus=judol-rtp-slot", "$BaseUrl/api/target?site=sbobet")
+    switch ($SelectedMode) {
+        "recon-scan" { return $recon }
+        "web-sqli"   { return $sqli }
+        "judol-spam" { return $judol }
+        "mixed"      { return @($recon + $sqli + $judol) }
+        default      { return @($PrimaryTarget) }
+    }
+}
+
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host " ServerPulse Authorized Laptop -> Azure VPS Tester" -ForegroundColor Cyan
 Write-Host " Hub URL  : $BaseUrl"
-Write-Host " Requests : $SafeCount / target | Delay: ${SafeDelayMs} ms | Profile: $Profile"
-if ($DryRun) { Write-Host " Mode     : DRY RUN (resolve targets only, no flood sent)" -ForegroundColor Yellow }
+Write-Host " Mode     : $Mode | Requests: $SafeCount / target | Delay: ${SafeDelayMs} ms | Profile: $Profile"
+if ($DryRun) { Write-Host " Preview  : DRY RUN (resolve targets only, no attack sent)" -ForegroundColor Yellow }
 Write-Host "==========================================================" -ForegroundColor Cyan
 
 $handler = New-Object System.Net.Http.HttpClientHandler
@@ -147,25 +163,27 @@ try {
 
     $totalOk = 0; $totalBlocked = 0; $totalErr = 0; $totalMs = 0.0; $totalSent = 0
     foreach ($targetUrl in $targets) {
-        Write-Host "`n[ATTACK] Mengirim $SafeCount request ke $targetUrl ..." -ForegroundColor Yellow
+        $probePool = Get-AttackUrlsForMode -SelectedMode $Mode -BaseUrl $BaseUrl -PrimaryTarget $targetUrl
+        Write-Host "`n[ATTACK:$Mode] Mengirim $SafeCount request ke $targetUrl ..." -ForegroundColor Yellow
         $ok = 0; $blk = 0; $err = 0; $targetMs = 0.0
         for ($i = 1; $i -le $SafeCount; $i++) {
+            $reqUrl = $probePool[($i - 1) % $probePool.Count]
             $sw = [System.Diagnostics.Stopwatch]::StartNew()
             try {
-                $resp = $client.GetAsync($targetUrl).GetAwaiter().GetResult()
+                $resp = $client.GetAsync($reqUrl).GetAwaiter().GetResult()
                 $sw.Stop()
                 $targetMs += $sw.Elapsed.TotalMilliseconds
                 $code = [int]$resp.StatusCode
                 $resp.Dispose()
                 if ($code -eq 200) { $ok++ }
-                elseif ($code -eq 429 -or $code -eq 503) { $blk++ }
+                elseif ($code -eq 403 -or $code -eq 429 -or $code -eq 503) { $blk++ }
                 else { $err++ }
             } catch {
                 $sw.Stop()
                 $targetMs += $sw.Elapsed.TotalMilliseconds
                 $err++
             }
-            Write-Host "`r [$i/$SafeCount] HTTP 200 OK: $ok | Blocked (429/503): $blk | Err: $err" -NoNewline
+            Write-Host "`r [$i/$SafeCount] HTTP 200 OK: $ok | Blocked (403/429/503): $blk | Err: $err" -NoNewline
             if ($SafeDelayMs -gt 0 -and $i -lt $SafeCount) {
                 Start-Sleep -Milliseconds $SafeDelayMs
             }
@@ -178,9 +196,10 @@ try {
 
     $overallAvgMs = if ($totalSent -gt 0) { [Math]::Round($totalMs / $totalSent, 1) } else { 0 }
     Write-Host "`n==================== RINGKASAN PENGUJIAN ====================" -ForegroundColor Cyan
+    Write-Host " Mode          : $Mode"
     Write-Host " Total Request : $totalSent"
     Write-Host " HTTP 200 OK   : $totalOk"
-    Write-Host " Mitigated 429 : $totalBlocked"
+    Write-Host " Blocked (WAF) : $totalBlocked"
     Write-Host " Errors        : $totalErr"
     Write-Host " Avg Latency   : ${overallAvgMs} ms"
     Write-Host " Cek tab Threat Intel, Incidents & SLA, dan Bot Telegram HP Anda."

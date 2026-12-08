@@ -15,7 +15,9 @@ const TailscaleBridge = require('./services/tailscale_bridge');
 const TelegramBot = require('./services/telegram_bot');
 const { seedInitialData } = require('./services/fleetService');
 const { startBackgroundObserver } = require('./services/ddosMonitorService');
+const { startSshMonitor } = require('./services/sshMonitorService');
 const { createCorsMiddleware, errorMiddleware } = require('./shared/middleware/errorMiddleware');
+const { createWafMiddleware } = require('./shared/middleware/wafGuard');
 const { initWebSocketServer, broadcast } = require('./shared/ws/broadcaster');
 const publicRoutes = require('./routes/public');
 const adminRoutes = require('./routes/admin');
@@ -41,6 +43,7 @@ process.on('unhandledRejection', (reason) => {
 
 app.use(createCorsMiddleware());
 app.use(express.json());
+app.use(createWafMiddleware());
 
 // Serve Vite production bundle in dist/ when built; fallback to legacy public/
 const distDir = path.join(__dirname, 'dist');
@@ -93,6 +96,7 @@ async function startServer() {
   if (process.env.ENABLE_BACKGROUND_WORKERS !== 'false') {
     prober.start(5000);
     startBackgroundObserver();
+    startSshMonitor(30000);
     TelegramBot.startBot().catch(() => {});
   }
 
