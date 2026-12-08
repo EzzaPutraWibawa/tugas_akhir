@@ -45,18 +45,24 @@ export default function App() {
       ddosData.fetchIntel();
       ddosData.fetchAttackers();
       fleetData.fetchServers();
+      opsData.fetchIncidents();
     } else if (msg.type === 'ddos_attack_detected') {
       showToast('Peringatan Serangan', msg.data?.attack_type || 'Anomali terdeteksi', 'danger');
       ddosData.fetchIntel();
       fleetData.fetchServers();
+      opsData.fetchIncidents();
     } else if (msg.type === 'ddos_status_reset') {
       showToast('Sistem Pulih Normal', 'Status pertahanan kembali ke Level 0.', 'success');
       ddosData.fetchIntel();
       fleetData.fetchServers();
-    } else if (msg.type === 'metrics_update' || msg.type === 'server_status') {
+      opsData.fetchIncidents();
+    } else if (msg.type === 'server_status') {
+      fleetData.fetchServers();
+      opsData.fetchIncidents();
+    } else if (msg.type === 'metrics_update') {
       fleetData.fetchServers();
     }
-  }, [ddosData, fleetData, showToast]);
+  }, [ddosData, fleetData, opsData, showToast]);
 
   const { connected, wsLabel } = useWebSocket(auth.isAuthenticated, handleWsMessage);
 
@@ -68,6 +74,7 @@ export default function App() {
 
   const handleSelectTab = (tabId) => {
     setActiveTab(tabId);
+    if (tabId === 'incidents') opsData.fetchIncidents();
     const tabMeta = ADMIN_TABS.find((t) => t.id === tabId);
     if (tabMeta && window.location.pathname !== tabMeta.path) {
       window.history.pushState(null, '', tabMeta.path);
