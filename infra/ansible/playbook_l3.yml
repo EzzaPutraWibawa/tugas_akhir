@@ -1,0 +1,23 @@
+---
+- name: ServerPulse Level 1 - Layer 3 ICMP & Packet Rate Mitigation
+  hosts: all
+  become: yes
+  tasks:
+    - name: Ensure SERVERPULSE_DDOS chain exists safely
+      shell: |
+        iptables -N SERVERPULSE_DDOS 2>/dev/null || true
+        iptables -F SERVERPULSE_DDOS
+        iptables -C INPUT -j SERVERPULSE_DDOS 2>/dev/null || iptables -I INPUT 1 -j SERVERPULSE_DDOS
+        iptables -A SERVERPULSE_DDOS -i lo -j RETURN
+        iptables -A SERVERPULSE_DDOS -m state --state ESTABLISHED,RELATED -j RETURN
+        iptables -A SERVERPULSE_DDOS -p tcp --dport 22 -j RETURN
+        iptables -A SERVERPULSE_DDOS -p icmp --icmp-type echo-request -m limit --limit 3/s --limit-burst 6 -j RETURN
+        iptables -A SERVERPULSE_DDOS -p icmp --icmp-type echo-request -j DROP
+        iptables -A SERVERPULSE_DDOS -j RETURN
+      args:
+        executable: /bin/bash
+
+    - name: Ensure Nginx stays active
+      service:
+        name: nginx
+        state: started

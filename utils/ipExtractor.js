@@ -31,6 +31,7 @@ function resolvePublicDashboardUrl(settings = {}) {
   const renderExternal = cleanExternalUrl(process.env.RENDER_EXTERNAL_URL);
   const tunnelUrl = cleanExternalUrl(settings.public_tunnel_url);
   const isCloudRuntime = Boolean(
+    process.env.NODE_ENV === 'production' ||
     process.env.RENDER ||
     process.env.RENDER_EXTERNAL_URL ||
     process.env.NETLIFY ||

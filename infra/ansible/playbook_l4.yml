@@ -1,0 +1,25 @@
+---
+- name: ServerPulse Level 2 - Layer 4 TCP SYN & Connection Shield
+  hosts: all
+  become: yes
+  tasks:
+    - name: Enable TCP SYN cookies kernel protection
+      sysctl:
+        name: net.ipv4.tcp_syncookies
+        value: '1'
+        state: present
+        reload: yes
+
+    - name: Apply SYN flood protection in SERVERPULSE_DDOS chain
+      shell: |
+        iptables -N SERVERPULSE_DDOS 2>/dev/null || true
+        iptables -F SERVERPULSE_DDOS
+        iptables -C INPUT -j SERVERPULSE_DDOS 2>/dev/null || iptables -I INPUT 1 -j SERVERPULSE_DDOS
+        iptables -A SERVERPULSE_DDOS -i lo -j RETURN
+        iptables -A SERVERPULSE_DDOS -m state --state ESTABLISHED,RELATED -j RETURN
+        iptables -A SERVERPULSE_DDOS -p tcp --dport 22 -j RETURN
+        iptables -A SERVERPULSE_DDOS -p tcp --syn -m limit --limit 25/s --limit-burst 50 -j RETURN
+        iptables -A SERVERPULSE_DDOS -p tcp --syn -j DROP
+        iptables -A SERVERPULSE_DDOS -j RETURN
+      args:
+        executable: /bin/bash

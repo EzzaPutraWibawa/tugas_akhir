@@ -7,15 +7,27 @@ const fs = require('node:fs');
 
 class AnsibleRunnerService {
   constructor() {
-    this.ansibleDir = path.resolve(__dirname, '..', '..', 'project-self-healing', 'ansible');
+    const bundledDir = path.resolve(__dirname, '..', 'infra', 'ansible');
+    const legacyDir = path.resolve(__dirname, '..', '..', 'project-self-healing', 'ansible');
+    this.ansibleDir = fs.existsSync(bundledDir)
+      ? bundledDir
+      : (fs.existsSync(legacyDir) ? legacyDir : path.join(__dirname, 'ansible_mock'));
     this.logFile = path.resolve(__dirname, '..', 'ansible_self_healing.log');
     this.recentLogs = [];
     this.maxLogs = 50;
+  }
 
-    // Check if ansibleDir exists, otherwise fallback to local
-    if (!fs.existsSync(this.ansibleDir)) {
-      this.ansibleDir = path.join(__dirname, 'ansible_mock');
+  buildPlaybookCommand(playbookName, targetHost) {
+    const playbookPath = path.join(this.ansibleDir, playbookName);
+    const inventoryPath = path.join(this.ansibleDir, 'hosts.ini');
+    const configPath = path.join(this.ansibleDir, 'ansible.cfg');
+
+    if (process.platform === 'win32') {
+      const toWsl = (p) => p.replace(/^([A-Za-z]):/, (_, d) => `/mnt/${d.toLowerCase()}`).replace(/\\/g, '/');
+      const wslDir = toWsl(this.ansibleDir);
+      return `wsl -d Ubuntu bash -c "export ANSIBLE_CONFIG=${wslDir}/ansible.cfg && ansible-playbook -i ${wslDir}/hosts.ini ${wslDir}/${playbookName} --extra-vars \\"target=${targetHost}\\""`;
     }
+    return `ANSIBLE_CONFIG="${configPath}" ansible-playbook -i "${inventoryPath}" "${playbookPath}" --extra-vars "target=${targetHost}"`;
   }
 
   appendLog(level, message) {
@@ -60,14 +72,7 @@ class AnsibleRunnerService {
       levelTitle = 'Level 3: Layer 7 Nginx Dynamic Throttling & Self-Healing Resuscitation';
     }
 
-    const playbookPath = path.join(this.ansibleDir, playbookName);
-    const inventoryPath = path.join(this.ansibleDir, 'hosts.ini');
-    let cmd = `ansible-playbook -i "${inventoryPath}" "${playbookPath}" --extra-vars "target=${targetHost}"`;
-
-    if (process.platform === 'win32') {
-      const wslAnsibleDir = '/mnt/c/Users/Zaa/Documents/NGAMPS/SEMESTER_7/Tugas_Akhir_1/project-self-healing/ansible';
-      cmd = `wsl -d Ubuntu bash -c "export ANSIBLE_CONFIG=${wslAnsibleDir}/ansible.cfg && ansible-playbook -i ${wslAnsibleDir}/hosts.ini ${wslAnsibleDir}/${playbookName} --extra-vars \\"target=${targetHost}\\""`;
-    }
+    const cmd = this.buildPlaybookCommand(playbookName, targetHost);
 
     this.appendLog(lvl, `Memulai eksekusi mitigasi ${levelTitle} untuk target [${serverLabel}]...`);
     this.appendLog(lvl, `Target Node: ${serverLabel} (${targetHost}) | Playbook: ${playbookName}`);
@@ -121,14 +126,7 @@ class AnsibleRunnerService {
     const targetHost = options.targetHost || options.targetIp || 'target_server';
     const serverLabel = options.serverName || options.targetHost || 'zaa-virtualbox';
     const playbookName = 'playbook_recovery.yml';
-    const playbookPath = path.join(this.ansibleDir, playbookName);
-    const inventoryPath = path.join(this.ansibleDir, 'hosts.ini');
-    let cmd = `ansible-playbook -i "${inventoryPath}" "${playbookPath}" --extra-vars "target=${targetHost}"`;
-
-    if (process.platform === 'win32') {
-      const wslAnsibleDir = '/mnt/c/Users/Zaa/Documents/NGAMPS/SEMESTER_7/Tugas_Akhir_1/project-self-healing/ansible';
-      cmd = `wsl -d Ubuntu bash -c "export ANSIBLE_CONFIG=${wslAnsibleDir}/ansible.cfg && ansible-playbook -i ${wslAnsibleDir}/hosts.ini ${wslAnsibleDir}/${playbookName} --extra-vars \\"target=${targetHost}\\""`;
-    }
+    const cmd = this.buildPlaybookCommand(playbookName, targetHost);
 
     this.appendLog(0, `Memulai normalisasi rute dan pemulihan firewall untuk [${serverLabel}] (Recovery Loop)...`);
     const recStartMs = Date.now();

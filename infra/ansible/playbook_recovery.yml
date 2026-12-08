@@ -1,0 +1,22 @@
+---
+- name: ServerPulse Level 0 - Self-Healing Recovery & Normalization
+  hosts: all
+  become: yes
+  tasks:
+    - name: Flush custom SERVERPULSE_DDOS chain safely without disturbing SSH
+      shell: |
+        if iptables -L SERVERPULSE_DDOS >/dev/null 2>&1; then
+          iptables -F SERVERPULSE_DDOS
+        fi
+      args:
+        executable: /bin/bash
+
+    - name: Remove temporary Nginx rate limit config
+      file:
+        path: /etc/nginx/conf.d/rate_limit.conf
+        state: absent
+
+    - name: Reload Nginx to standard operation
+      shell: nginx -t && systemctl reload nginx
+      args:
+        executable: /bin/bash

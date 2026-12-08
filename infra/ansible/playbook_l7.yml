@@ -1,0 +1,26 @@
+---
+- name: ServerPulse Level 3 - Layer 7 HTTP Request Rate Limiter
+  hosts: all
+  become: yes
+  tasks:
+    - name: Install Nginx dynamic HTTP rate limit configuration (loopback exempt)
+      copy:
+        dest: /etc/nginx/conf.d/rate_limit.conf
+        mode: '0644'
+        content: |
+          geo $sp_limit_exempt {
+              default 0;
+              127.0.0.1/32 1;
+              ::1/128 1;
+          }
+          map $sp_limit_exempt $sp_limit_key {
+              0 $binary_remote_addr;
+              1 "";
+          }
+          limit_req_zone $sp_limit_key zone=serverpulse_l7:10m rate=10r/s;
+          limit_req_status 429;
+
+    - name: Validate and reload Nginx configuration
+      shell: nginx -t && systemctl reload nginx
+      args:
+        executable: /bin/bash
