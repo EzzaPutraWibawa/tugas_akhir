@@ -3,6 +3,7 @@ const Notifier = require('../../services/notifier');
 const NetdataService = require('../../services/netdata');
 const TailscaleBridge = require('../../services/tailscale_bridge');
 const TelegramBot = require('../../services/telegram_bot');
+const { resolvePublicDashboardUrl } = require('../../utils/ipExtractor');
 
 const PORT = process.env.PORT || 3000;
 
@@ -55,9 +56,9 @@ async function getTailscaleStatus(req, res) {
   let publicHubUrl = null;
   try {
     const settings = await DB.getSettings();
-    const rawPub = (settings.public_tunnel_url || process.env.PUBLIC_DASHBOARD_URL || '').trim();
-    if (rawPub && !rawPub.includes('localhost') && !rawPub.includes('127.0.0.1')) {
-      publicHubUrl = rawPub.replace(/\/+$/, '');
+    const resolved = resolvePublicDashboardUrl(settings);
+    if (resolved && !resolved.includes('localhost') && !resolved.includes('127.0.0.1')) {
+      publicHubUrl = resolved;
     }
   } catch (_) {}
   res.json({ success: true, lan_dashboard_url: lanDashboardUrl, public_hub_url: publicHubUrl, ...status });

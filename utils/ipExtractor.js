@@ -15,8 +15,31 @@ function extractClientIp(req) {
 function getHubBaseUrl(req) {
   const rawHost = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3000';
   const host = String(rawHost).split(',')[0].trim();
-  const proto = req.headers['x-forwarded-proto'] || req.protocol;
+  const rawProto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+  const proto = String(rawProto).split(',')[0].trim() || 'http';
   return `${proto}://${host}`;
+}
+
+function cleanExternalUrl(raw) {
+  const trimmed = String(raw || '').trim().replace(/\/+$/, '');
+  if (!trimmed || trimmed.includes('localhost') || trimmed.includes('127.0.0.1')) return '';
+  return trimmed;
+}
+
+function resolvePublicDashboardUrl(settings = {}) {
+  const explicitPublic = cleanExternalUrl(process.env.PUBLIC_DASHBOARD_URL);
+  const renderExternal = cleanExternalUrl(process.env.RENDER_EXTERNAL_URL);
+  const tunnelUrl = cleanExternalUrl(settings.public_tunnel_url);
+  const isCloudRuntime = Boolean(
+    process.env.RENDER ||
+    process.env.RENDER_EXTERNAL_URL ||
+    process.env.NETLIFY ||
+    process.env.AWS_LAMBDA_FUNCTION_NAME
+  );
+  if (isCloudRuntime) {
+    return explicitPublic || renderExternal || tunnelUrl || 'http://localhost:3000';
+  }
+  return tunnelUrl || explicitPublic || renderExternal || 'http://localhost:3000';
 }
 
 function isPrivateOrMeshHost(rawHost) {
@@ -35,5 +58,6 @@ function isPrivateOrMeshHost(rawHost) {
 module.exports = {
   extractClientIp,
   getHubBaseUrl,
+  resolvePublicDashboardUrl,
   isPrivateOrMeshHost
 };

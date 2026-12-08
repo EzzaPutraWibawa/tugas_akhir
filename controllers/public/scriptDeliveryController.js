@@ -35,9 +35,7 @@ function getInstallPs1(req, res) {
 }
 
 function getAttackSh(req, res) {
-  const host = req.get('host');
-  const proto = req.headers['x-forwarded-proto'] || req.protocol;
-  const defaultTarget = `${proto}://${host}/api/target`;
+  const defaultTarget = `${getHubBaseUrl(req)}/api/target`;
   const targetUrl = (req.query.target || defaultTarget).replace(/['"\s]/g, '');
   const count = Math.min(200, Math.max(15, parseInt(req.query.count, 10) || 25));
 
@@ -46,9 +44,7 @@ function getAttackSh(req, res) {
 }
 
 function getAttackPs1(req, res) {
-  const host = req.get('host');
-  const proto = req.headers['x-forwarded-proto'] || req.protocol;
-  const defaultTarget = `${proto}://${host}/api/target`;
+  const defaultTarget = `${getHubBaseUrl(req)}/api/target`;
   const targetUrl = (req.query.target || defaultTarget).replace(/['"\s]/g, '');
   const count = Math.min(200, Math.max(15, parseInt(req.query.count, 10) || 25));
 
@@ -57,12 +53,11 @@ function getAttackPs1(req, res) {
 }
 
 async function getAttackFleetSh(req, res) {
-  const hostHdr = String(req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3000').split(',')[0].trim();
-  const proto = req.headers['x-forwarded-proto'] || req.protocol;
+  const parsedBase = new URL(getHubBaseUrl(req));
   const tsStatus = TailscaleBridge.getStatus();
   const preferredIp = (tsStatus.lan_ips && tsStatus.lan_ips[0]) || tsStatus.ip || '';
-  const rawHost = (/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(hostHdr) && preferredIp) ? `${preferredIp}:${PORT}` : hostHdr;
-  const hubUrl = `${proto}://${rawHost}`;
+  const rawHost = (/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(parsedBase.host) && preferredIp) ? `${preferredIp}:${PORT}` : parsedBase.host;
+  const hubUrl = `${parsedBase.protocol}//${rawHost}`;
   const viaPublicDomain = !isPrivateOrMeshHost(rawHost);
   const count = Math.min(200, Math.max(15, parseInt(req.query.count, 10) || 30));
   const concurrency = Math.min(20, Math.max(1, parseInt(req.query.concurrency, 10) || 6));

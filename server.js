@@ -27,6 +27,7 @@ const isServerless = Boolean(
 );
 
 const app = express();
+app.set('trust proxy', 1);
 const server = http.createServer(app);
 initWebSocketServer(server, isServerless);
 

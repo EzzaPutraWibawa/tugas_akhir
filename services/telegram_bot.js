@@ -2,6 +2,7 @@ const DB = require('../repositories');
 const Notifier = require('./notifier');
 const AnsibleRunner = require('./ansible_runner');
 const { broadcast } = require('../shared/ws/broadcaster');
+const { resolvePublicDashboardUrl } = require('../utils/ipExtractor');
 const {
   BOT_COMMANDS,
   MAIN_REPLY_KEYBOARD,
@@ -83,7 +84,7 @@ class TelegramBotService {
     const rankSource = onlineList.length > 0 ? onlineList : servers;
     const topBusy = [...rankSource]
       .sort((a, b) => Number(b.latest_metrics?.cpu_percent || 0) - Number(a.latest_metrics?.cpu_percent || 0))[0];
-    const tunnelUrl = settings.public_tunnel_url || process.env.PUBLIC_DASHBOARD_URL || 'http://localhost:3000';
+    const tunnelUrl = resolvePublicDashboardUrl(settings);
 
     return (
       `<b>[STATUS] ServerPulse Cyber-SOC</b>\n\n` +
@@ -258,7 +259,7 @@ class TelegramBotService {
   }
 
   async startBot() {
-    if (isServerless || process.env.ENABLE_BACKGROUND_WORKERS === 'false') return false;
+    if (isServerless || process.env.ENABLE_BACKGROUND_WORKERS === 'false' || process.env.ENABLE_TELEGRAM_BOT === 'false') return false;
     const { token } = await this.resolveConfig();
     if (!token) return false;
     if (this.running && this.activeToken === token) return true;

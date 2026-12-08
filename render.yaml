@@ -3,10 +3,12 @@ services:
     name: serverpulse-cyber-soc
     runtime: node
     plan: free
-    buildCommand: npm install
+    buildCommand: npm install --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: NODE_ENV
         value: production
       - key: ENABLE_BACKGROUND_WORKERS
@@ -20,4 +22,6 @@ services:
       - key: ALLOWED_ORIGINS
         value: "*"
       - key: PUBLIC_DASHBOARD_URL
+        sync: false
+      - key: GEMINI_API_KEY
         sync: false

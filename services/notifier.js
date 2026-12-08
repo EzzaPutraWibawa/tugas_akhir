@@ -1,5 +1,6 @@
 const DB = require('../repositories');
 const { buildAlertInlineKeyboard } = require('../utils/telegramMenus');
+const { resolvePublicDashboardUrl } = require('../utils/ipExtractor');
 
 const alertCooldowns = new Map();
 const COOLDOWN_MS = 5 * 60 * 1000;
@@ -10,11 +11,6 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
-}
-
-function resolveDashboardUrl(settings = {}) {
-  const raw = settings.public_tunnel_url || process.env.PUBLIC_DASHBOARD_URL || 'http://localhost:3000';
-  return String(raw).trim().replace(/\/+$/, '');
 }
 
 async function resolveChannels(overrides = {}) {
@@ -104,7 +100,7 @@ const Notifier = {
     }
 
     const timestampStr = new Date().toLocaleString('id-ID', { timeZoneName: 'short' });
-    const dashboardUrl = resolveDashboardUrl(settings);
+    const dashboardUrl = resolvePublicDashboardUrl(settings);
 
     if (token && chatId) {
       const tgText =
@@ -172,7 +168,7 @@ const Notifier = {
       : status === 'DETECTED'
         ? `DDOS ANOMALY DETECTED (LEVEL ${level})`
         : `DDOS MITIGATION TRIGGERED (LEVEL ${level})`;
-    const dashboardUrl = resolveDashboardUrl(settings);
+    const dashboardUrl = resolvePublicDashboardUrl(settings);
     const timestampStr = new Date().toLocaleString('id-ID', { timeZoneName: 'short' });
     const timingStr = mttmMs > 0 ? `${mttmMs} ms` : '-';
 
