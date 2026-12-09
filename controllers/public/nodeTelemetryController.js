@@ -1,8 +1,10 @@
+const crypto = require('node:crypto');
 const DB = require('../../repositories');
 const Notifier = require('../../services/notifier');
 const AIAnalyst = require('../../services/ai_analyst');
 const { enrichAttackerProfiles } = require('../../services/ddosMonitorService');
-const { extractClientIp } = require('../../utils/ipExtractor');
+const { generateRandomHex } = require('../../utils/cryptoHelper');
+const { extractClientIp, getHubBaseUrl } = require('../../utils/ipExtractor');
 const { broadcast } = require('../../shared/ws/broadcaster');
 
 async function postMetrics(req, res) {
@@ -149,4 +151,55 @@ async function ackNodeCommand(req, res) {
   res.json({ success: true });
 }
 
-module.exports = { postMetrics, postNodeAlert, getNodeCommands, ackNodeCommand };
+function timingSafeMatch(provided, expected) {
+  const a = Buffer.from(String(provided || ''), 'utf8');
+  const b = Buffer.from(String(expected || ''), 'utf8');
+  return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+async function enrollNode(req, res) {
+  const body = req.body || {};
+  const settings = await DB.getSettings();
+  const expectedKey = (process.env.ENROLLMENT_KEY || settings.enrollment_key || '').trim();
+  if (!expectedKey || !timingSafeMatch(body.enroll_key, expectedKey)) {
+    return res.status(403).json({ success: false, error: 'Enrollment key tidak valid atau sudah kadaluarsa.' });
+  }
+
+  const nodeName = String(body.name || body.hostname || `Client-Node-${generateRandomHex(2)}`).trim().slice(0, 80);
+  const companyName = String(body.company_name || body.company || 'Internal Infrastructure').trim().slice(0, 80) || 'Internal Infrastructure';
+  const environment = String(body.environment || 'production').trim().slice(0, 40) || 'production';
+  const privateIp = String(body.private_ip || '').trim();
+  const publicIp = extractClientIp(req);
+  const policy = DB.parseDefensePolicy({
+    firewall_mode: body.firewall_mode || 'sandbox',
+    protected_ports: body.protected_ports || [80, 443, 8080],
+    rate_limit_per_10s: body.rate_limit_per_10s || 20
+  });
+
+  const existingList = await DB.getServers(companyName);
+  const match = existingList.find((s) => s.type === 'agent' && s.name.toLowerCase() === nodeName.toLowerCase());
+  if (match && match.token) {
+    await DB.updateServerStatus(match.id, 'online', Date.now(), null, { public_ip: publicIp, private_ip: privateIp || match.private_ip });
+    return res.status(200).json({
+      success: true, re_enrolled: true, server_id: match.id, name: match.name,
+      company_name: match.company_name, token: match.token, hub_url: getHubBaseUrl(req)
+    });
+  }
+
+  const id = 'srv-' + generateRandomHex(4);
+  const token = generateRandomHex(16);
+  const created = await DB.createServer({
+    id, name: nodeName, type: 'agent', target: publicIp, token, status: 'online',
+    last_heartbeat: Date.now(), company_name: companyName, environment,
+    public_ip: publicIp, private_ip: privateIp, closed_loop_mode: 'AUTO', defense_policy: policy
+  });
+
+  broadcast({ type: 'server_added', server: { ...created, defense_policy: policy } });
+  res.status(201).json({
+    success: true, server_id: created.id, name: created.name,
+    company_name: created.company_name, environment: created.environment,
+    token: created.token, hub_url: getHubBaseUrl(req)
+  });
+}
+
+module.exports = { postMetrics, postNodeAlert, getNodeCommands, ackNodeCommand, enrollNode };

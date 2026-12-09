@@ -2,7 +2,7 @@ import React from 'react';
 import { FleetHeaderSection } from './FleetHeaderSection';
 import { FleetDirectoryCard } from './FleetDirectoryCard';
 
-export function FleetPage({ fleetData }) {
+export function FleetPage({ fleetData, isReadOnly = false }) {
   const {
     servers,
     filteredServers,
@@ -37,6 +37,7 @@ export function FleetPage({ fleetData }) {
           setProvisioningResult(null);
           setAddModalOpen(true);
         }}
+        isReadOnly={isReadOnly}
       />
 
       <FleetDirectoryCard
@@ -48,6 +49,7 @@ export function FleetPage({ fleetData }) {
         onInspect={inspectServer}
         onSetup={openProvisioningForServer}
         onDelete={deleteServer}
+        isReadOnly={isReadOnly}
       />
     </section>
   );

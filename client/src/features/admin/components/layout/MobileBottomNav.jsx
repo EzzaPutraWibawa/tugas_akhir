@@ -18,8 +18,9 @@ const PRIMARY_MOBILE_TABS = [
   { id: 'mitigation', label: 'Defense', Icon: ShieldAlert }
 ];
 
-export function MobileBottomNav({ activeTab, onSelectTab, attackCount = 0, pwa }) {
+export function MobileBottomNav({ activeTab, onSelectTab, attackCount = 0, isReadOnly = false, pwa }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const mobileTabs = isReadOnly ? PRIMARY_MOBILE_TABS.filter((t) => t.id !== 'mitigation') : PRIMARY_MOBILE_TABS;
 
   const handleSelect = (id) => {
     setDrawerOpen(false);
@@ -62,16 +63,18 @@ export function MobileBottomNav({ activeTab, onSelectTab, attackCount = 0, pwa }
               <span>Incidents & SLA Evaluation</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => handleSelect('settings')}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold ${
-                activeTab === 'settings' ? 'bg-[#ECEFFE] text-[#4348B5]' : 'text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              <Settings className="w-4 h-4" />
-              <span>Settings & Tenant Users</span>
-            </button>
+            {!isReadOnly && (
+              <button
+                type="button"
+                onClick={() => handleSelect('settings')}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold ${
+                  activeTab === 'settings' ? 'bg-[#ECEFFE] text-[#4348B5]' : 'text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <Settings className="w-4 h-4" />
+                <span>Settings & Tenant Users</span>
+              </button>
+            )}
 
             {pwa && !pwa.isStandalone && (
               <button
@@ -94,8 +97,8 @@ export function MobileBottomNav({ activeTab, onSelectTab, attackCount = 0, pwa }
         aria-label="Navigasi Mobile"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E5E9F2] shadow-[0_-4px_20px_rgba(15,23,42,0.06)] safe-bottom-nav"
       >
-        <div className="grid grid-cols-5 h-16 px-1">
-          {PRIMARY_MOBILE_TABS.map((item) => {
+        <div className={`grid ${isReadOnly ? 'grid-cols-4' : 'grid-cols-5'} h-16 px-1`}>
+          {mobileTabs.map((item) => {
             const IconComp = item.Icon;
             const active = activeTab === item.id;
             return (

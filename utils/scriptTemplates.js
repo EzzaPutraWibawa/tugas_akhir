@@ -1,5 +1,14 @@
-function buildInstallSh({ token, targetPort, ports, firewall, asService, serverUrl }) {
-  const runCmd = `python3 agent.py --server "${serverUrl}" --token "${token}" --target-port ${targetPort} --ports "${ports}" --firewall-mode "${firewall}"`;
+function buildInstallSh({ token = '', enrollKey = '', company = 'Internal Infrastructure', name = '', env = 'production', targetPort, ports, firewall, asService, serverUrl }) {
+  const enrollBlock = (!token && enrollKey) ? `
+echo "[0/3] Mendaftarkan node otomatis ke ${serverUrl} (Company: ${company})..."
+NODE_NAME="${name || '$(hostname -s 2>/dev/null || echo client-node)'}"
+PRIV_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+ENROLL_PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({"enroll_key":sys.argv[1],"name":sys.argv[2],"company_name":sys.argv[3],"environment":sys.argv[4],"private_ip":sys.argv[5],"firewall_mode":sys.argv[6],"target_port":int(sys.argv[7])}))' "${enrollKey}" "$NODE_NAME" "${company}" "${env}" "$PRIV_IP" "${firewall}" "${targetPort}")
+ENROLL_RES=$(curl -sS -X POST "${serverUrl}/api/node/enroll" -H "Content-Type: application/json" -d "$ENROLL_PAYLOAD")
+NODE_TOKEN=$(printf '%s' "$ENROLL_RES" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("success") and d.get("token"), d.get("error","Enroll gagal"); print(d["token"])')
+` : `NODE_TOKEN="${token}"`;
+
+  const runCmd = `python3 agent.py --server "${serverUrl}" --token "$NODE_TOKEN" --target-port ${targetPort} --ports "${ports}" --firewall-mode "${firewall}"`;
   const serviceBlock = asService ? `
 if [ "\${EUID:-1}" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
   echo "[3/3] Memasang service systemd (serverpulse-agent.service)..."
@@ -12,13 +21,14 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=$INSTALL_DIR
-ExecStart=/usr/bin/env python3 $INSTALL_DIR/agent.py --server ${serverUrl} --token ${token} --target-port ${targetPort} --ports ${ports} --firewall-mode ${firewall}
+ExecStart=/usr/bin/env python3 $INSTALL_DIR/agent.py --server ${serverUrl} --token $NODE_TOKEN --target-port ${targetPort} --ports ${ports} --firewall-mode ${firewall}
 Restart=always
 RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
 UNIT
+  chmod 600 /etc/systemd/system/serverpulse-agent.service
   systemctl daemon-reload
   systemctl enable --now serverpulse-agent.service
   echo "[OK] Service serverpulse-agent aktif di background! Cek status: systemctl status serverpulse-agent"
@@ -37,12 +47,15 @@ echo "    Menginstal ServerPulse Enterprise Monitoring Agent..."
 echo "=========================================================="
 
 command -v python3 >/dev/null 2>&1 || { echo "[ERROR] Python3 belum terpasang. Jalankan: sudo apt update && sudo apt install -y python3"; exit 1; }
+${enrollBlock}
+if [ -z "$NODE_TOKEN" ]; then echo "[ERROR] Token node kosong."; exit 1; fi
 
 INSTALL_DIR="\${HOME}/serverpulse-agent"
 if [ "\${EUID:-1}" -eq 0 ]; then
   INSTALL_DIR="/opt/serverpulse-agent"
 fi
 mkdir -p "$INSTALL_DIR"
+chmod 700 "$INSTALL_DIR"
 cd "$INSTALL_DIR"
 
 echo "[1/3] Mengunduh agent.py dari ${serverUrl}..."
@@ -54,22 +67,30 @@ ${serviceBlock}
 `;
 }
 
-function buildInstallPs1({ token, targetPort, ports, firewall, asService, serverUrl }) {
+function buildInstallPs1({ token = '', enrollKey = '', company = 'Internal Infrastructure', name = '', env = 'production', targetPort, ports, firewall, asService, serverUrl }) {
+  const enrollPs = (!token && enrollKey) ? `
+$nodeName = if ("${name}") { "${name}" } else { $env:COMPUTERNAME }
+$enrollBody = @{ enroll_key = "${enrollKey}"; name = $nodeName; company_name = "${company}"; environment = "${env}"; firewall_mode = "${firewall}"; target_port = ${targetPort} } | ConvertTo-Json
+$enrollRes = Invoke-RestMethod -Method POST -Uri "${serverUrl}/api/node/enroll" -ContentType "application/json" -Body $enrollBody
+$nodeToken = $enrollRes.token
+` : `$nodeToken = "${token}"`;
+
   const runBlock = asService
     ? `Write-Host "[3/3] Mendaftarkan Scheduled Task background (ServerPulseRemoteAgent)..." -ForegroundColor Green
-$argLine = "$dir\\agent.py --server ${serverUrl} --token ${token} --target-port ${targetPort} --ports ${ports} --firewall-mode ${firewall}"
+$argLine = "$dir\\agent.py --server ${serverUrl} --token $nodeToken --target-port ${targetPort} --ports ${ports} --firewall-mode ${firewall}"
 $action = New-ScheduledTaskAction -Execute "python" -Argument $argLine -WorkingDirectory $dir
 $trigger = New-ScheduledTaskTrigger -AtStartup
 Register-ScheduledTask -TaskName "ServerPulseRemoteAgent" -Action $action -Trigger $trigger -Force | Out-Null
 Start-ScheduledTask -TaskName "ServerPulseRemoteAgent"
 Write-Host "Service task ServerPulseRemoteAgent aktif!" -ForegroundColor Green`
     : `Write-Host "[3/3] Menjalankan ServerPulse Agent -> ${serverUrl} (Guard Port ${targetPort} | Firewall ${firewall})..." -ForegroundColor Green
-python agent.py --server "${serverUrl}" --token "${token}" --target-port ${targetPort} --ports "${ports}" --firewall-mode "${firewall}"`;
+python agent.py --server "${serverUrl}" --token "$nodeToken" --target-port ${targetPort} --ports "${ports}" --firewall-mode "${firewall}"`;
 
   return `$ErrorActionPreference = "Stop"
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host "    ServerPulse Enterprise Agent (Windows PowerShell)" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
+${enrollPs}
 $dir = Join-Path $env:USERPROFILE "serverpulse-agent"
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 Set-Location $dir

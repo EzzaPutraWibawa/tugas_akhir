@@ -7,7 +7,8 @@ export function DdosOverviewSection({
   onToggleMode,
   onOpenTermuxModal,
   onRefresh,
-  onResetL0
+  onResetL0,
+  isReadOnly = false
 }) {
   const isAuto = (stats?.closed_loop_mode || 'auto') === 'auto';
   const totalIncidents = stats?.total_incidents ?? 0;
@@ -27,8 +28,9 @@ export function DdosOverviewSection({
               <h2 className="text-lg font-bold text-slate-900">Threat Intelligence & Device Forensics</h2>
               <button
                 type="button"
-                onClick={onToggleMode}
-                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition ${
+                disabled={isReadOnly}
+                onClick={() => !isReadOnly && onToggleMode()}
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition disabled:opacity-80 disabled:cursor-default ${
                   isAuto
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     : 'bg-amber-50 text-amber-700 border-amber-200'
@@ -44,14 +46,16 @@ export function DdosOverviewSection({
         </div>
 
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
-          <button
-            type="button"
-            onClick={onOpenTermuxModal}
-            className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition"
-          >
-            <Smartphone className="w-3.5 h-3.5 shrink-0" />
-            <span>Uji via Termux HP</span>
-          </button>
+          {!isReadOnly && (
+            <button
+              type="button"
+              onClick={onOpenTermuxModal}
+              className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition"
+            >
+              <Smartphone className="w-3.5 h-3.5 shrink-0" />
+              <span>Uji via Termux HP</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onRefresh}
@@ -59,13 +63,15 @@ export function DdosOverviewSection({
           >
             <RefreshCw className="w-3.5 h-3.5 shrink-0" /> Refresh
           </button>
-          <button
-            type="button"
-            onClick={onResetL0}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold transition"
-          >
-            <RotateCcw className="w-3.5 h-3.5 shrink-0" /> Reset L0
-          </button>
+          {!isReadOnly && (
+            <button
+              type="button"
+              onClick={onResetL0}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold transition"
+            >
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" /> Reset L0
+            </button>
+          )}
         </div>
       </div>
 

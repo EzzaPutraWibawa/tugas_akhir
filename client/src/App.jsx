@@ -72,7 +72,11 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
+  const isReadOnly = auth.user?.role === 'viewer';
+  const resolvedTab = (isReadOnly && (activeTab === 'mitigation' || activeTab === 'settings')) ? 'overview' : activeTab;
+
   const handleSelectTab = (tabId) => {
+    if (isReadOnly && (tabId === 'mitigation' || tabId === 'settings')) return;
     setActiveTab(tabId);
     if (tabId === 'incidents') opsData.fetchIncidents();
     const tabMeta = ADMIN_TABS.find((t) => t.id === tabId);
@@ -105,7 +109,7 @@ export default function App() {
     <div id="app-dashboard" className="min-h-[100dvh] w-full max-w-full overflow-x-clip flex flex-col bg-[#F4F6FA]">
       <AdminHeader
         user={auth.user}
-        activeTab={activeTab}
+        activeTab={resolvedTab}
         onSelectTab={handleSelectTab}
         wsConnected={connected}
         wsLabel={wsLabel}
@@ -113,32 +117,34 @@ export default function App() {
         onSyncNow={overviewData.syncNow}
         onLogout={auth.logout}
         attackCount={attackCount}
+        isReadOnly={isReadOnly}
         pwa={pwa}
       />
 
       <main className="flex-1 w-full max-w-full min-w-0 px-3 sm:px-6 lg:px-8 pt-4 pb-24 md:py-6">
-        {activeTab === 'overview' && (
+        {resolvedTab === 'overview' && (
           <OverviewPage overviewData={overviewData} fleetData={fleetData} onNavigateTab={handleSelectTab} />
         )}
-        {activeTab === 'fleet' && <FleetPage fleetData={fleetData} />}
-        {activeTab === 'ddos' && <DdosPage ddosData={ddosData} servers={fleetData.servers} />}
-        {activeTab === 'mitigation' && <MitigationPage servers={fleetData.servers} ddosData={ddosData} />}
-        {activeTab === 'incidents' && (
+        {resolvedTab === 'fleet' && <FleetPage fleetData={fleetData} isReadOnly={isReadOnly} />}
+        {resolvedTab === 'ddos' && <DdosPage ddosData={ddosData} servers={fleetData.servers} isReadOnly={isReadOnly} />}
+        {resolvedTab === 'mitigation' && !isReadOnly && <MitigationPage servers={fleetData.servers} ddosData={ddosData} />}
+        {resolvedTab === 'incidents' && (
           <IncidentsPage
             incidents={opsData.incidents}
             evalSummary={opsData.evalSummary}
             onRefresh={opsData.fetchIncidents}
           />
         )}
-        {activeTab === 'settings' && (
+        {resolvedTab === 'settings' && !isReadOnly && (
           <SettingsPage user={auth.user} opsData={opsData} onChangePassword={auth.changePassword} pwa={pwa} />
         )}
       </main>
 
       <MobileBottomNav
-        activeTab={activeTab}
+        activeTab={resolvedTab}
         onSelectTab={handleSelectTab}
         attackCount={attackCount}
+        isReadOnly={isReadOnly}
         pwa={pwa}
       />
 
@@ -151,6 +157,7 @@ export default function App() {
         onSavePolicy={fleetData.saveServerPolicy}
         onMitigateL3={(id) => ddosData.triggerMitigation(3, id)}
         onRecoveryL0={(id) => ddosData.triggerRecovery(id)}
+        isReadOnly={isReadOnly}
       />
 
       <AddServerModal

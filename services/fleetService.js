@@ -138,14 +138,16 @@ services:
       python3 /tmp/agent.py --server '${hubUrl}' --token '${token}' --target-port 8080 --ports '${portsCsv}' --firewall-mode '${fw}'"
 `;
 
+  const installLinuxSvc = `curl -sSL "${hubUrl}/install.sh?token=${token}&target_port=8080&ports=${portsCsv}&firewall=${fw}&service=1" | sudo bash`;
   return {
     success: true,
     server_id: srv.id,
     company_name: srv.company_name || 'Internal Infrastructure',
     install_linux: `curl -sSL "${hubUrl}/install.sh?token=${token}&target_port=8080&ports=${portsCsv}&firewall=${fw}" | bash`,
-    install_linux_service: `curl -sSL "${hubUrl}/install.sh?token=${token}&target_port=8080&ports=${portsCsv}&firewall=${fw}&service=1" | sudo bash`,
+    install_linux_service: installLinuxSvc,
     install_windows: `iwr "${hubUrl}/install.ps1?token=${token}&target_port=8080&ports=${portsCsv}&firewall=${fw}" -UseBasicParsing | iex`,
     install_windows_service: `iwr "${hubUrl}/install.ps1?token=${token}&target_port=8080&ports=${portsCsv}&firewall=${fw}&service=1" -UseBasicParsing | iex`,
+    ssh_push_template: `ssh root@<IP_CLIENT> '${installLinuxSvc}'`,
     cloud_init_yaml: cloudInitYaml,
     docker_compose_yaml: dockerComposeYaml
   };

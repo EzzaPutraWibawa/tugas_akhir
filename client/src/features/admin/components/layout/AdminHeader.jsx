@@ -36,8 +36,12 @@ export function AdminHeader({
   onSyncNow,
   onLogout,
   attackCount = 0,
+  isReadOnly = false,
   pwa
 }) {
+  const visibleTabs = isReadOnly
+    ? ADMIN_TABS.filter((t) => t.id !== 'mitigation' && t.id !== 'settings')
+    : ADMIN_TABS;
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen?.().catch(() => {});
@@ -109,7 +113,7 @@ export function AdminHeader({
             <div className="leading-tight text-left">
               <div className="text-xs font-semibold text-white">{user?.full_name || user?.username || 'Admin'}</div>
               <div className="text-[10px] text-indigo-200 font-mono">
-                {user?.role === 'superadmin' ? 'System Administrator' : user?.company_scope || 'Tenant Admin'}
+                {user?.role === 'superadmin' ? 'System Administrator' : isReadOnly ? `${user?.company_scope || 'Client'} (Read-Only)` : user?.company_scope || 'Tenant Admin'}
               </div>
             </div>
           </div>
@@ -128,7 +132,7 @@ export function AdminHeader({
 
       <nav className="hidden md:block bg-white border-b border-[#E5E9F2] px-3 sm:px-6 lg:px-8 py-2 overflow-x-auto">
         <div className="flex items-center gap-1.5 min-w-max">
-          {ADMIN_TABS.map((tab) => {
+          {visibleTabs.map((tab) => {
             const IconComp = TAB_ICONS[tab.id] || Home;
             const active = activeTab === tab.id;
             return (

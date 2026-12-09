@@ -31,7 +31,8 @@ const authRepo = {
     }
     const salt = generateRandomHex(16);
     const hash = hashPassword(password, salt);
-    const validRole = role === 'superadmin' ? 'superadmin' : 'company_admin';
+    const allowedRoles = ['superadmin', 'company_admin', 'viewer'];
+    const validRole = allowedRoles.includes(role) ? role : 'company_admin';
     const scope = validRole === 'superadmin' ? '*' : (String(company_scope || '').trim() || 'Internal Infrastructure');
     await queryRun(
       `INSERT INTO admin_users (username, password_hash, salt, full_name, role, company_scope, created_at)

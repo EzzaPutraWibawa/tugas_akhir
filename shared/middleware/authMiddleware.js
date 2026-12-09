@@ -31,16 +31,22 @@ function clearLoginFailures(clientIp) {
   loginAttempts.delete(clientIp);
 }
 
-async function resolveCompanyScope(req) {
+async function resolveAdminSession(req) {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return '*';
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
   try {
     const token = authHeader.split(' ')[1];
-    const session = await DB.verifyAdminSession(token);
-    if (session && session.company_scope && session.company_scope !== '*') {
-      return session.company_scope;
-    }
-  } catch (_) {}
+    return await DB.verifyAdminSession(token);
+  } catch (_) {
+    return null;
+  }
+}
+
+async function resolveCompanyScope(req) {
+  const session = req.adminUser || await resolveAdminSession(req);
+  if (session && session.company_scope && session.company_scope !== '*') {
+    return session.company_scope;
+  }
   return '*';
 }
 
@@ -85,12 +91,38 @@ async function authenticateServerToken(req, res, next) {
   }
 }
 
+function requireOperatorWrite(req, res, next) {
+  if (req.adminUser && req.adminUser.role === 'viewer') {
+    return res.status(403).json({ error: 'Akses ditolak: Akun client hanya memiliki izin melihat (Read-Only).' });
+  }
+  next();
+}
+
+function requireSuperAdmin(req, res, next) {
+  if (!req.adminUser || (req.adminUser.role !== 'superadmin' && req.adminUser.company_scope !== '*')) {
+    return res.status(403).json({ error: 'Akses ditolak: Hanya Superadmin pusat yang diizinkan.' });
+  }
+  next();
+}
+
+async function rejectViewerIfAuthenticated(req, res, next) {
+  const session = req.adminUser || await resolveAdminSession(req);
+  if (session && session.role === 'viewer') {
+    return res.status(403).json({ error: 'Akses ditolak: Akun client hanya memiliki izin melihat (Read-Only).' });
+  }
+  next();
+}
+
 module.exports = {
   checkLoginRateLimit,
   recordLoginFailure,
   clearLoginFailures,
+  resolveAdminSession,
   resolveCompanyScope,
   isServerAllowedForUser,
   requireAdminAuth,
+  requireOperatorWrite,
+  requireSuperAdmin,
+  rejectViewerIfAuthenticated,
   authenticateServerToken
 };

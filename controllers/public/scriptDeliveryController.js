@@ -8,8 +8,16 @@ const { resolveBundledAgentScript } = require('../../utils/pythonBundler');
 
 const PORT = process.env.PORT || 3000;
 
+function sanitizeLabel(raw, fallback) {
+  return String(raw || fallback).replace(/[^a-zA-Z0-9 ._-]/g, '').trim() || fallback;
+}
+
 function getInstallSh(req, res) {
   const token = String(req.query.token || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const enrollKey = String(req.query.enroll_key || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const company = sanitizeLabel(req.query.company, 'Internal Infrastructure');
+  const name = sanitizeLabel(req.query.name, '');
+  const env = sanitizeLabel(req.query.env, 'production');
   const targetPort = parseInt(req.query.target_port, 10) || 8080;
   const ports = String(req.query.ports || '80,443,8080').replace(/[^0-9,]/g, '') || '80,443,8080';
   const fw = String(req.query.firewall || '').toLowerCase();
@@ -18,11 +26,15 @@ function getInstallSh(req, res) {
   const serverUrl = getHubBaseUrl(req);
 
   res.setHeader('Content-Type', 'text/x-shellscript');
-  res.send(buildInstallSh({ token, targetPort, ports, firewall, asService, serverUrl }));
+  res.send(buildInstallSh({ token, enrollKey, company, name, env, targetPort, ports, firewall, asService, serverUrl }));
 }
 
 function getInstallPs1(req, res) {
   const token = String(req.query.token || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const enrollKey = String(req.query.enroll_key || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const company = sanitizeLabel(req.query.company, 'Internal Infrastructure');
+  const name = sanitizeLabel(req.query.name, '');
+  const env = sanitizeLabel(req.query.env, 'production');
   const targetPort = parseInt(req.query.target_port, 10) || 8080;
   const ports = String(req.query.ports || '80,443,8080').replace(/[^0-9,]/g, '') || '80,443,8080';
   const fw = String(req.query.firewall || '').toLowerCase();
@@ -31,7 +43,7 @@ function getInstallPs1(req, res) {
   const serverUrl = getHubBaseUrl(req);
 
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-  res.send(buildInstallPs1({ token, targetPort, ports, firewall, asService, serverUrl }));
+  res.send(buildInstallPs1({ token, enrollKey, company, name, env, targetPort, ports, firewall, asService, serverUrl }));
 }
 
 function getAttackSh(req, res) {

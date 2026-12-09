@@ -17,7 +17,8 @@ export function FleetDirectoryCard({
   onChangeSearch,
   onInspect,
   onSetup,
-  onDelete
+  onDelete,
+  isReadOnly = false
 }) {
   return (
     <div className="tb-card rounded-2xl overflow-hidden">
@@ -57,6 +58,7 @@ export function FleetDirectoryCard({
         onInspect={onInspect}
         onSetup={onSetup}
         onDelete={onDelete}
+        isReadOnly={isReadOnly}
       />
 
       <div className="hidden md:block overflow-x-auto">
@@ -126,7 +128,7 @@ export function FleetDirectoryCard({
                         >
                           <Activity className="w-3.5 h-3.5" /> Inspect
                         </button>
-                        {srv.type === 'agent' && (
+                        {!isReadOnly && srv.type === 'agent' && (
                           <button
                             type="button"
                             onClick={() => onSetup(srv.id)}
@@ -136,7 +138,7 @@ export function FleetDirectoryCard({
                             <Terminal className="w-3.5 h-3.5" />
                           </button>
                         )}
-                        {srv.id !== 'local-host' && (
+                        {!isReadOnly && srv.id !== 'local-host' && (
                           <button
                             type="button"
                             onClick={() => onDelete(srv.id, srv.name)}

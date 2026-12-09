@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Save, ShieldAlert } from 'lucide-react';
 import { DEFAULT_POLICY } from '../../../types/monitoring';
 
-export function InspectPolicyPanel({ server, attackers = [], availabilityIncidents = [], onSavePolicy }) {
+export function InspectPolicyPanel({ server, attackers = [], availabilityIncidents = [], onSavePolicy, isReadOnly = false }) {
   const [companyName, setCompanyName] = useState(server?.company_name || 'Internal Infrastructure');
   const [environment, setEnvironment] = useState(server?.environment || 'production');
   const [closedLoopMode, setClosedLoopMode] = useState(server?.closed_loop_mode || 'AUTO');
@@ -46,15 +46,16 @@ export function InspectPolicyPanel({ server, attackers = [], availabilityInciden
           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
             Kebijakan Tenant & Closed-Loop Self-Healing
           </h4>
-          <button
-            type="submit"
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition"
-          >
-            <Save className="w-3.5 h-3.5" /> Simpan Policy
-          </button>
+          {!isReadOnly && (
+            <button
+              type="submit"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition"
+            >
+              <Save className="w-3.5 h-3.5" /> Simpan Policy
+            </button>
+          )}
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <fieldset disabled={isReadOnly} className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs disabled:opacity-80">
           <div>
             <label className="block text-[11px] text-slate-500 mb-1">Perusahaan / Tenant</label>
             <input
@@ -118,7 +119,7 @@ export function InspectPolicyPanel({ server, attackers = [], availabilityInciden
               className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800 font-mono"
             />
           </div>
-        </div>
+        </fieldset>
       </form>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

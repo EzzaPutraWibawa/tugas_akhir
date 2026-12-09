@@ -1,7 +1,7 @@
 import React from 'react';
 import { Activity, Terminal, Trash2, Server, Building2 } from 'lucide-react';
 
-export function FleetMobileCardList({ servers, onInspect, onSetup, onDelete }) {
+export function FleetMobileCardList({ servers, onInspect, onSetup, onDelete, isReadOnly = false }) {
   if (servers.length === 0) {
     return (
       <div className="md:hidden px-4 py-8 text-center text-xs text-slate-400">
@@ -67,7 +67,7 @@ export function FleetMobileCardList({ servers, onInspect, onSetup, onDelete }) {
                 <span>Inspect Node</span>
               </button>
 
-              {srv.type === 'agent' && (
+              {!isReadOnly && srv.type === 'agent' && (
                 <button
                   type="button"
                   onClick={() => onSetup(srv.id)}
@@ -78,7 +78,7 @@ export function FleetMobileCardList({ servers, onInspect, onSetup, onDelete }) {
                 </button>
               )}
 
-              {srv.id !== 'local-host' && (
+              {!isReadOnly && srv.id !== 'local-host' && (
                 <button
                   type="button"
                   onClick={() => onDelete(srv.id, srv.name)}

@@ -1,6 +1,7 @@
 export const KIT_TABS = [
   { id: 'linux', label: 'Linux CLI' },
   { id: 'linux_svc', label: 'Linux systemd' },
+  { id: 'ssh_push', label: 'SSH Push' },
   { id: 'win', label: 'Windows PS' },
   { id: 'cloud', label: 'cloud-init' },
   { id: 'docker', label: 'docker-compose' }
@@ -32,4 +33,18 @@ export function buildCompanyOptions(companySummary = []) {
     }
   }
   return options;
+}
+
+export function buildProvisioningText(provisioning, kitTab, sshTarget = 'root@<IP_CLIENT>') {
+  if (!provisioning) return '';
+  if (kitTab === 'linux') return provisioning.install_linux || provisioning.install_command_linux || '';
+  if (kitTab === 'linux_svc') return provisioning.install_linux_service || provisioning.install_command_linux_service || '';
+  if (kitTab === 'ssh_push') {
+    const cleanHost = String(sshTarget || '').trim() || 'root@<IP_CLIENT>';
+    const cmd = provisioning.install_linux_service || provisioning.install_linux || '';
+    return cmd ? `ssh ${cleanHost} '${cmd}'` : '';
+  }
+  if (kitTab === 'win') return provisioning.install_windows || provisioning.install_command_windows || '';
+  if (kitTab === 'cloud') return provisioning.cloud_init_yaml || '';
+  return provisioning.docker_compose_yaml || '';
 }

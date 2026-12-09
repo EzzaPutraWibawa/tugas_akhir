@@ -1,9 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Bell, Cpu, Smartphone, Download, Search, MessageSquare } from 'lucide-react';
+import { Save, Bell, Cpu, Smartphone, Download, Search, MessageSquare, Key, RefreshCw, Copy } from 'lucide-react';
 import { OperatorManagerCard } from './OperatorManagerCard';
 
 export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
-  const { settings, operators, savingSettings, detectingChat, saveSettings, testAlerts, detectTelegramChat, createOperator, deleteOperator } = opsData;
+  const { settings, operators, savingSettings, detectingChat, saveSettings, rotateEnrollmentKey, testAlerts, detectTelegramChat, createOperator, deleteOperator } = opsData;
+  const isSuperadmin = user?.role === 'superadmin' || user?.company_scope === '*';
+  const hubOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://70-153-26-64.sslip.io';
+  const enrollCmd = settings.enrollment_key
+    ? `curl -sSL "${hubOrigin}/install.sh?enroll_key=${settings.enrollment_key}&company=PT_Client&service=1" | sudo bash`
+    : '';
   const [form, setForm] = useState({
     netdata_host: 'http://localhost:19999',
     alert_cpu_threshold: '85',
@@ -162,6 +167,42 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
               Buka dashboard melalui URL HTTPS (Cloudflare Tunnel atau Netlify) di Chrome Android atau Safari iOS lalu pilih Add to Home Screen untuk menjalankan ServerPulse layar penuh tanpa bilah alamat.
             </p>
           </div>
+
+          {isSuperadmin && (
+            <div className="tb-card rounded-2xl p-5 space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Key className="w-4 h-4 text-indigo-600" />
+                  <h3 className="text-sm font-bold text-slate-900">Client Auto-Enrollment Key (Pasang Langsung di Client)</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={rotateEnrollmentKey}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ECEFFE] hover:bg-indigo-100 text-[#4348B5] font-semibold"
+                >
+                  <RefreshCw className="w-3 h-3" /> Putar Key
+                </button>
+              </div>
+              <p className="text-slate-500">
+                Jalankan perintah ini langsung di server client untuk mendaftar otomatis ke VPS tanpa membuka dashboard lebih dulu (ganti <code className="font-mono">PT_Client</code>).
+              </p>
+              <div className="flex items-center gap-2">
+                <input type="text" readOnly value={settings.enrollment_key || 'Memuat key...'} className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono text-[11px]" />
+                <button
+                  type="button"
+                  onClick={() => enrollCmd && navigator.clipboard?.writeText(enrollCmd)}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold shrink-0"
+                >
+                  <Copy className="w-3.5 h-3.5" /> Salin Install
+                </button>
+              </div>
+              {enrollCmd && (
+                <pre className="p-2.5 rounded-xl bg-slate-900 text-slate-100 text-[10px] font-mono overflow-x-auto whitespace-pre-wrap break-all">
+                  {enrollCmd}
+                </pre>
+              )}
+            </div>
+          )}
 
           <OperatorManagerCard
             user={user}

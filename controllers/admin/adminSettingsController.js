@@ -3,20 +3,26 @@ const Notifier = require('../../services/notifier');
 const NetdataService = require('../../services/netdata');
 const TailscaleBridge = require('../../services/tailscale_bridge');
 const TelegramBot = require('../../services/telegram_bot');
+const { resolveAdminSession, resolveCompanyScope } = require('../../shared/middleware/authMiddleware');
+const { generateRandomHex } = require('../../utils/cryptoHelper');
 const { resolvePublicDashboardUrl } = require('../../utils/ipExtractor');
 
 const PORT = process.env.PORT || 3000;
 
 async function getIncidents(req, res) {
   const limit = parseInt(req.query.limit, 10) || 50;
+  const scope = await resolveCompanyScope(req);
   const [availIncidents, ddosIncidents, servers] = await Promise.all([
     DB.getIncidents(limit),
-    DB.getDdosIncidents(limit),
-    DB.getServers()
+    DB.getDdosIncidents(limit, null, null),
+    DB.getServers(scope)
   ]);
 
+  const allowedIds = new Set(servers.map((s) => s.id));
   const serverNames = Object.fromEntries(servers.map((s) => [s.id, s.name]));
-  const mappedDdos = ddosIncidents.map((d) => {
+  const scopedAvail = scope === '*' ? availIncidents : availIncidents.filter((i) => allowedIds.has(i.server_id));
+  const scopedDdos = scope === '*' ? ddosIncidents : ddosIncidents.filter((d) => allowedIds.has(d.server_id));
+  const mappedDdos = scopedDdos.map((d) => {
     const startedAt = Number(d.detected_at || d.created_at || Date.now());
     const resolvedAt = d.recovered_at
       ? Number(d.recovered_at)
@@ -34,14 +40,33 @@ async function getIncidents(req, res) {
     };
   });
 
-  const combined = [...availIncidents, ...mappedDdos]
+  const combined = [...scopedAvail, ...mappedDdos]
     .sort((a, b) => Number(b.started_at || 0) - Number(a.started_at || 0))
     .slice(0, limit);
   res.json(combined);
 }
 
 async function getSettings(req, res) {
-  res.json(await DB.getSettings());
+  const [settings, session] = await Promise.all([DB.getSettings(), resolveAdminSession(req)]);
+  const isSuper = Boolean(session && (session.role === 'superadmin' || session.company_scope === '*'));
+  if (!isSuper) {
+    const sanitized = { ...settings };
+    delete sanitized.telegram_bot_token;
+    delete sanitized.discord_webhook_url;
+    delete sanitized.gemini_api_key;
+    delete sanitized.enrollment_key;
+    return res.json(sanitized);
+  }
+  if (!settings.enrollment_key && process.env.ENROLLMENT_KEY) {
+    settings.enrollment_key = process.env.ENROLLMENT_KEY;
+  }
+  res.json(settings);
+}
+
+async function rotateEnrollmentKey(req, res) {
+  const nextKey = `sp_enroll_${generateRandomHex(16)}`;
+  await DB.setSetting('enrollment_key', nextKey);
+  res.json({ success: true, enrollment_key: nextKey });
 }
 
 async function saveSettings(req, res) {
@@ -118,6 +143,6 @@ async function getNetdataHistory(req, res) {
 }
 
 module.exports = {
-  getIncidents, getSettings, saveSettings, testAlert, detectTelegramChat, handleTelegramWebhook,
+  getIncidents, getSettings, rotateEnrollmentKey, saveSettings, testAlert, detectTelegramChat, handleTelegramWebhook,
   getTailscaleStatus, getNetdataLive, getNetdataHistory
 };

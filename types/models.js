@@ -41,7 +41,7 @@
  * @property {number} id
  * @property {string} username
  * @property {string} full_name
- * @property {'superadmin'|'company_admin'} role
+ * @property {'superadmin'|'company_admin'|'viewer'} role
  * @property {string} company_scope
  * @property {number|null} last_login
  */
@@ -84,7 +84,8 @@ const DEFAULT_SETTINGS = [
   ['offline_timeout_seconds', '25'],
   ['closed_loop_mode', 'auto'],
   ['netdata_host', 'http://localhost:19999'],
-  ['gemini_api_key', '']
+  ['gemini_api_key', ''],
+  ['enrollment_key', '']
 ];
 
 module.exports = {

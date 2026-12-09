@@ -218,6 +218,12 @@ async function seedDefaultSettings() {
     args: [key, val]
   }));
   await client.batch(stmts, 'write');
+
+  const enrollRow = await queryGet("SELECT value FROM settings WHERE key = 'enrollment_key'");
+  if (!enrollRow || !String(enrollRow.value || '').trim()) {
+    const initialKey = (process.env.ENROLLMENT_KEY || '').trim() || `sp_enroll_${generateRandomHex(16)}`;
+    await queryRun("INSERT OR REPLACE INTO settings (key, value) VALUES ('enrollment_key', ?)", [initialKey]);
+  }
 }
 
 let initPromise = null;

@@ -136,6 +136,21 @@ export function useAdminOpsData(enabled, user, showToast, onUnauthorized) {
     }
   }, [fetchOperators, onUnauthorized, showToast]);
 
+  const rotateEnrollmentKey = useCallback(async () => {
+    try {
+      const res = await authFetch('/api/settings/enrollment-key/rotate', { method: 'POST' }, onUnauthorized);
+      const data = await safeReadJson(res);
+      if (res.ok && data.enrollment_key) {
+        setSettings((prev) => ({ ...prev, enrollment_key: data.enrollment_key }));
+        showToast?.('Enrollment Key Diperbarui', 'Kunci registrasi client baru siap dipakai.', 'success');
+      } else {
+        showToast?.('Gagal Putar Key', data.error || 'Error', 'danger');
+      }
+    } catch (err) {
+      showToast?.('Error', err.message, 'danger');
+    }
+  }, [onUnauthorized, showToast]);
+
   return {
     incidents,
     evalSummary,
@@ -145,6 +160,7 @@ export function useAdminOpsData(enabled, user, showToast, onUnauthorized) {
     detectingChat,
     fetchIncidents,
     saveSettings,
+    rotateEnrollmentKey,
     testAlerts,
     detectTelegramChat,
     createOperator,

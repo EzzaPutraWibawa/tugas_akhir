@@ -21,7 +21,8 @@ router.post('/webhook', asyncHandler(targetGuardCtrl.handleWebhook));
 router.post('/api/telegram/webhook', asyncHandler(adminSettingsCtrl.handleTelegramWebhook));
 router.post('/api/ddos/telemetry', asyncHandler(targetGuardCtrl.ingestTelemetry));
 
-// Remote Node Agent Telemetry & Command Polling (Bearer Server Token)
+// Remote Node Agent Enrollment, Telemetry & Command Polling
+router.post('/api/node/enroll', asyncHandler(nodeTelemetryCtrl.enrollNode));
 router.post('/api/metrics', authenticateServerToken, asyncHandler(nodeTelemetryCtrl.postMetrics));
 router.post('/api/node/alert', authenticateServerToken, asyncHandler(nodeTelemetryCtrl.postNodeAlert));
 router.get('/api/node/commands', authenticateServerToken, asyncHandler(nodeTelemetryCtrl.getNodeCommands));

@@ -4,7 +4,7 @@ import { DdosChartsSection } from './DdosChartsSection';
 import { AttackersForensicTable } from './AttackersForensicTable';
 import { TermuxTesterModal } from './TermuxTesterModal';
 
-export function DdosPage({ ddosData, servers }) {
+export function DdosPage({ ddosData, servers, isReadOnly = false }) {
   const {
     stats,
     deviceStats,
@@ -43,6 +43,7 @@ export function DdosPage({ ddosData, servers }) {
         onOpenTermuxModal={() => setTermuxModalOpen(true)}
         onRefresh={() => Promise.all([fetchIntel(), fetchAttackers()])}
         onResetL0={() => triggerRecovery('local-host')}
+        isReadOnly={isReadOnly}
       />
 
       <DdosChartsSection

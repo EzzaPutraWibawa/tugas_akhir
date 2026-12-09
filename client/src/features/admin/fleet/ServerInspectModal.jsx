@@ -13,7 +13,8 @@ export function ServerInspectModal({
   onRefresh,
   onSavePolicy,
   onMitigateL3,
-  onRecoveryL0
+  onRecoveryL0,
+  isReadOnly = false
 }) {
   const srv = data?.server || null;
   const m = data?.latest_metrics || srv?.latest_metrics || {};
@@ -63,20 +64,24 @@ export function ServerInspectModal({
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Refresh</span>
             </button>
-            <button
-              type="button"
-              onClick={() => onMitigateL3(srv.id)}
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-600 text-xs font-semibold text-white"
-            >
-              <ShieldAlert className="w-3.5 h-3.5" /> Mitigasi L3
-            </button>
-            <button
-              type="button"
-              onClick={() => onRecoveryL0(srv.id)}
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-xs font-semibold text-white"
-            >
-              <RotateCcw className="w-3.5 h-3.5" /> Reset L0
-            </button>
+            {!isReadOnly && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onMitigateL3(srv.id)}
+                  className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-600 text-xs font-semibold text-white"
+                >
+                  <ShieldAlert className="w-3.5 h-3.5" /> Mitigasi L3
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRecoveryL0(srv.id)}
+                  className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-xs font-semibold text-white"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Reset L0
+                </button>
+              </>
+            )}
           </div>
         )
       }
@@ -89,12 +94,16 @@ export function ServerInspectModal({
             <button type="button" onClick={() => onRefresh(srv.id)} className="inline-flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold">
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
             </button>
-            <button type="button" onClick={() => onMitigateL3(srv.id)} className="inline-flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-rose-600 text-white text-xs font-semibold">
-              <ShieldAlert className="w-3.5 h-3.5" /> Mitigasi L3
-            </button>
-            <button type="button" onClick={() => onRecoveryL0(srv.id)} className="inline-flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold">
-              <RotateCcw className="w-3.5 h-3.5" /> Reset L0
-            </button>
+            {!isReadOnly && (
+              <>
+                <button type="button" onClick={() => onMitigateL3(srv.id)} className="inline-flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-rose-600 text-white text-xs font-semibold">
+                  <ShieldAlert className="w-3.5 h-3.5" /> Mitigasi L3
+                </button>
+                <button type="button" onClick={() => onRecoveryL0(srv.id)} className="inline-flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold">
+                  <RotateCcw className="w-3.5 h-3.5" /> Reset L0
+                </button>
+              </>
+            )}
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-3.5">
@@ -160,6 +169,7 @@ export function ServerInspectModal({
             attackers={data?.attackers || []}
             availabilityIncidents={data?.availability_incidents || []}
             onSavePolicy={onSavePolicy}
+            isReadOnly={isReadOnly}
           />
         </div>
       )}

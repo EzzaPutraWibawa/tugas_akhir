@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Copy, Check, Plus } from 'lucide-react';
 import { ModalShell } from '../../../shared/components/ModalShell';
-import { KIT_TABS, ENVIRONMENT_OPTIONS, buildCompanyOptions } from '../../../utils/fleetOptions';
+import { KIT_TABS, ENVIRONMENT_OPTIONS, buildCompanyOptions, buildProvisioningText } from '../../../utils/fleetOptions';
 
 export function AddServerModal({ open, onClose, provisioning, onCreateServer, companySummary = [] }) {
   const [name, setName] = useState('');
@@ -17,6 +17,7 @@ export function AddServerModal({ open, onClose, provisioning, onCreateServer, co
   const [firewallMode, setFirewallMode] = useState('sandbox');
   const [rateLimit, setRateLimit] = useState(20);
   const [kitTab, setKitTab] = useState('linux');
+  const [sshTarget, setSshTarget] = useState('root@<IP_CLIENT>');
   const [copied, setCopied] = useState(false);
   const companyOptions = buildCompanyOptions(companySummary);
 
@@ -39,14 +40,7 @@ export function AddServerModal({ open, onClose, provisioning, onCreateServer, co
     });
   };
 
-  const getKitContent = () => {
-    if (!provisioning) return '';
-    if (kitTab === 'linux') return provisioning.install_linux || provisioning.install_command_linux || '';
-    if (kitTab === 'linux_svc') return provisioning.install_linux_service || provisioning.install_command_linux_service || '';
-    if (kitTab === 'win') return provisioning.install_windows || provisioning.install_command_windows || '';
-    if (kitTab === 'cloud') return provisioning.cloud_init_yaml || '';
-    return provisioning.docker_compose_yaml || '';
-  };
+  const getKitContent = () => buildProvisioningText(provisioning, kitTab, sshTarget);
 
   const handleCopy = async () => {
     const text = getKitContent();
@@ -149,6 +143,10 @@ export function AddServerModal({ open, onClose, provisioning, onCreateServer, co
               </button>
             ))}
           </div>
+
+          {kitTab === 'ssh_push' && (
+            <input type="text" value={sshTarget} onChange={(e) => setSshTarget(e.target.value)} placeholder="user@ip-server-client" className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono" />
+          )}
 
           <div className="relative">
             <pre className="p-4 rounded-xl bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto whitespace-pre-wrap">
