@@ -2,9 +2,9 @@ import React, { useState } from 'react';
 import { Users, Trash2, KeyRound, UserPlus, Globe, Copy, Check } from 'lucide-react';
 
 function renderRoleBadge(role) {
-  if (role === 'superadmin') return { label: 'Superadmin', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
-  if (role === 'viewer') return { label: 'Client (Read-Only)', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
-  return { label: 'Operator', cls: 'bg-sky-50 text-sky-700 border-sky-200' };
+  if (role === 'superadmin') return { label: 'Admin Utama', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+  if (role === 'viewer') return { label: 'Client (Hanya Lihat)', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+  return { label: 'Rekan (Operator)', cls: 'bg-sky-50 text-sky-700 border-sky-200' };
 }
 
 export function OperatorManagerCard({
@@ -61,7 +61,7 @@ export function OperatorManagerCard({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Users className="w-4 h-4 text-indigo-600" />
-              <h3 className="text-sm font-bold text-slate-900">Portal Client & Akun Operator (RBAC)</h3>
+              <h3 className="text-sm font-bold text-slate-900">Portal Client & Manajemen Akun</h3>
             </div>
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#ECEFFE] text-[#4348B5]">
               {operators.length} Akun
@@ -100,13 +100,13 @@ export function OperatorManagerCard({
               <input type="text" autoComplete="off" name="new-operator-fullname" placeholder="mis. Admin PT Maju" value={newFullName} onChange={(e) => setNewFullName(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-500 mb-1">Perusahaan (Scope)</label>
-              <input type="text" required autoComplete="off" name="new-operator-company" placeholder="mis. PT_Maju" value={newCompany} onChange={(e) => setNewCompany(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+              <label className="block text-[11px] text-slate-500 mb-1">Khusus Perusahaan</label>
+              <input type="text" required autoComplete="off" name="new-operator-company" placeholder="mis. PT_Maju (samakan dgn server)" value={newCompany} onChange={(e) => setNewCompany(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-500 mb-1">Hak Akses (Role)</label>
+              <label className="block text-[11px] text-slate-500 mb-1">Hak Akses</label>
               <select value={newRole} onChange={(e) => setNewRole(e.target.value)} className="w-full px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200">
-                <option value="viewer">Client (Read-Only)</option>
+                <option value="viewer">Client (Hanya Lihat)</option>
                 <option value="company_admin">Rekan (Operator)</option>
               </select>
             </div>
@@ -134,7 +134,7 @@ export function OperatorManagerCard({
                         <div className="font-mono font-bold text-slate-900">{op.username}</div>
                         <div className="text-[11px] text-slate-500">{op.full_name}</div>
                       </td>
-                      <td className="px-3 py-2.5 font-mono text-[11px] text-slate-700">{op.company_scope === '*' ? 'Semua Tenant (*)' : op.company_scope}</td>
+                      <td className="px-3 py-2.5 font-mono text-[11px] text-slate-700">{op.company_scope === '*' ? 'Semua Perusahaan' : op.company_scope}</td>
                       <td className="px-3 py-2.5">
                         <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${badge.cls}`}>{badge.label}</span>
                       </td>
