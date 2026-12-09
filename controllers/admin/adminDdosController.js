@@ -32,28 +32,25 @@ async function createIncident(req, res) {
   res.status(201).json({ success: true, incident: result });
 }
 
+async function resolveAllowedServerIds(req) {
+  const scope = await resolveCompanyScope(req);
+  if (scope === '*') return null;
+  const scopedSrvs = await DB.getServers(scope);
+  return scopedSrvs.map((s) => s.id);
+}
+
 async function listIncidents(req, res) {
   const limit = parseInt(req.query.limit, 10) || 20;
   const serverId = req.query.server_id || null;
-  const scope = await resolveCompanyScope(req);
-  let allowedIds = null;
-  if (scope !== '*') {
-    const scopedSrvs = await DB.getServers(scope);
-    allowedIds = scopedSrvs.map((s) => s.id);
-    if (serverId && serverId !== 'all' && !allowedIds.includes(serverId)) return res.json([]);
-  }
+  const allowedIds = await resolveAllowedServerIds(req);
+  if (allowedIds && serverId && serverId !== 'all' && !allowedIds.includes(serverId)) return res.json([]);
   res.json(await DB.getDdosIncidents(limit, serverId, allowedIds));
 }
 
 async function listAttackers(req, res) {
   const { os, level, search, limit, server_id } = req.query;
-  const scope = await resolveCompanyScope(req);
-  let allowedIds = null;
-  if (scope !== '*') {
-    const scopedSrvs = await DB.getServers(scope);
-    allowedIds = scopedSrvs.map((s) => s.id);
-    if (server_id && server_id !== 'all' && !allowedIds.includes(server_id)) return res.json([]);
-  }
+  const allowedIds = await resolveAllowedServerIds(req);
+  if (allowedIds && server_id && server_id !== 'all' && !allowedIds.includes(server_id)) return res.json([]);
   const attackers = await DB.getFilteredAttackers({
     server_id: server_id || 'all', allowed_server_ids: allowedIds,
     os: os || 'all', level: level || 'all', search: search || '', limit: parseInt(limit, 10) || 100
@@ -61,10 +58,26 @@ async function listAttackers(req, res) {
   res.json(attackers);
 }
 
-async function getDeviceStats(req, res) { res.json(await DB.getDeviceStats()); }
-async function getHourlyStats(req, res) { res.json(await DB.getHourlyDistribution()); }
-async function getSummaryStats(req, res) { res.json(await DB.getDdosSummaryStats()); }
-async function getEvaluationSummary(req, res) { res.json(await DB.getEvaluationSummary()); }
+async function getDeviceStats(req, res) {
+  const allowedIds = await resolveAllowedServerIds(req);
+  res.json(await DB.getDeviceStats(allowedIds));
+}
+
+async function getHourlyStats(req, res) {
+  const allowedIds = await resolveAllowedServerIds(req);
+  res.json(await DB.getHourlyDistribution(allowedIds));
+}
+
+async function getSummaryStats(req, res) {
+  const allowedIds = await resolveAllowedServerIds(req);
+  res.json(await DB.getDdosSummaryStats(allowedIds));
+}
+
+async function getEvaluationSummary(req, res) {
+  const allowedIds = await resolveAllowedServerIds(req);
+  res.json(await DB.getEvaluationSummary(allowedIds));
+}
+
 function getLogs(req, res) { res.json(AnsibleRunner.getRecentLogs()); }
 
 async function setMode(req, res) {
@@ -78,9 +91,10 @@ async function setMode(req, res) {
 async function exportData(req, res) {
   const format = req.query.format || 'csv';
   const dataset = req.query.dataset || 'attackers';
+  const allowedIds = await resolveAllowedServerIds(req);
 
   if (dataset === 'incidents') {
-    const incData = await DB.getIncidentsForExport();
+    const incData = await DB.getIncidentsForExport(allowedIds);
     if (format === 'json') {
       res.setHeader('Content-Type', 'application/json');
       res.setHeader('Content-Disposition', 'attachment; filename="evaluasi_insiden_mttm_mttr.json"');
@@ -91,7 +105,7 @@ async function exportData(req, res) {
     return res.send(buildIncidentsCsv(incData));
   }
 
-  const data = await DB.getAllAttackersForExport();
+  const data = await DB.getAllAttackersForExport(allowedIds);
   if (format === 'json') {
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', 'attachment; filename="forensik_penyerang_ddos.json"');

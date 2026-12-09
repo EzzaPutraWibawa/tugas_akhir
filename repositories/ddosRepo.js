@@ -171,7 +171,17 @@ const ddosRepo = {
     return { incident_id: latest.incident_id, server_id: latest.server_id, recovered_at: recoveredAt, mttr_ms: mttrMs };
   },
 
-  async getEvaluationSummary() {
+  async getEvaluationSummary(allowedServerIds = null) {
+    const scope = attackerRepo.buildServerInClause(allowedServerIds);
+    if (scope.empty) {
+      const emptyDev = await attackerRepo.getDeviceStats([]);
+      return {
+        total_incidents: 0, total_attacker_profiles: 0, unique_attacker_ips: 0, total_malicious_requests: 0,
+        measured_mttm_count: 0, avg_mttm_ms: 0, min_mttm_ms: 0, max_mttm_ms: 0,
+        measured_mttr_count: 0, avg_mttr_ms: 0, avg_playbook_ms: 0,
+        by_attack_vector: [], by_device_os: emptyDev.distribution
+      };
+    }
     const [timingAgg, byVector, byDevice, attTotal] = await Promise.all([
       queryGet(`
         SELECT
@@ -183,18 +193,18 @@ const ddosRepo = {
           SUM(CASE WHEN mttr_ms > 0 THEN 1 ELSE 0 END) AS measured_mttr_count,
           ROUND(AVG(CASE WHEN mttr_ms > 0 THEN mttr_ms END), 1) AS avg_mttr_ms,
           ROUND(AVG(CASE WHEN playbook_duration_ms > 0 THEN playbook_duration_ms END), 1) AS avg_playbook_ms
-        FROM ddos_incidents
-      `),
+        FROM ddos_incidents${scope.whereClause}
+      `, scope.params),
       queryAll(`
         SELECT attack_type, mitigation_level, COUNT(*) AS count,
                ROUND(AVG(CASE WHEN mttm_ms > 0 THEN mttm_ms END), 1) AS avg_mttm_ms,
                ROUND(AVG(CASE WHEN mttr_ms > 0 THEN mttr_ms END), 1) AS avg_mttr_ms
-        FROM ddos_incidents
+        FROM ddos_incidents${scope.whereClause}
         GROUP BY attack_type, mitigation_level
         ORDER BY count DESC
-      `),
-      attackerRepo.getDeviceStats(),
-      queryGet('SELECT COUNT(*) AS total_profiles, COUNT(DISTINCT ip_address) AS unique_ips, COALESCE(SUM(request_count), 0) AS total_requests FROM attacker_profiles')
+      `, scope.params),
+      attackerRepo.getDeviceStats(allowedServerIds),
+      queryGet(`SELECT COUNT(*) AS total_profiles, COUNT(DISTINCT ip_address) AS unique_ips, COALESCE(SUM(request_count), 0) AS total_requests FROM attacker_profiles${scope.whereClause}`, scope.params)
     ]);
 
     return {
@@ -240,14 +250,22 @@ const ddosRepo = {
     return map;
   },
 
-  async getDdosSummaryStats() {
-    const [incCountRow, attCountRow, latestIncident, topCountries, topIps, settings] = await Promise.all([
-      queryGet('SELECT COUNT(*) as count FROM ddos_incidents'),
-      queryGet('SELECT COUNT(DISTINCT ip_address) as count FROM attacker_profiles'),
-      queryGet('SELECT * FROM ddos_incidents ORDER BY created_at DESC LIMIT 1'),
-      queryAll('SELECT country, country_code, COUNT(*) as hit_count FROM attacker_profiles GROUP BY country ORDER BY hit_count DESC LIMIT 5'),
-      queryAll('SELECT ip_address, country, country_code, isp, device_os, target_port, SUM(request_count) as total_requests, action_taken FROM attacker_profiles GROUP BY ip_address ORDER BY total_requests DESC LIMIT 10'),
-      settingsRepo.getSettings()
+  async getDdosSummaryStats(allowedServerIds = null) {
+    const scope = attackerRepo.buildServerInClause(allowedServerIds);
+    const settings = await settingsRepo.getSettings();
+    if (scope.empty) {
+      return {
+        total_incidents: 0, total_attackers_blocked: 0, current_defense_level: 0,
+        current_status: 'NORMAL', closed_loop_mode: settings.closed_loop_mode || 'auto',
+        latest_incident: null, top_countries: [], top_ips: []
+      };
+    }
+    const [incCountRow, attCountRow, latestIncident, topCountries, topIps] = await Promise.all([
+      queryGet(`SELECT COUNT(*) as count FROM ddos_incidents${scope.whereClause}`, scope.params),
+      queryGet(`SELECT COUNT(DISTINCT ip_address) as count FROM attacker_profiles${scope.whereClause}`, scope.params),
+      queryGet(`SELECT * FROM ddos_incidents${scope.whereClause} ORDER BY created_at DESC LIMIT 1`, scope.params),
+      queryAll(`SELECT country, country_code, COUNT(*) as hit_count FROM attacker_profiles${scope.whereClause} GROUP BY country ORDER BY hit_count DESC LIMIT 5`, scope.params),
+      queryAll(`SELECT ip_address, country, country_code, isp, device_os, target_port, SUM(request_count) as total_requests, action_taken FROM attacker_profiles${scope.whereClause} GROUP BY ip_address ORDER BY total_requests DESC LIMIT 10`, scope.params)
     ]);
 
     return {

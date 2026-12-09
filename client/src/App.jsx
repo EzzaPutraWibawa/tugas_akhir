@@ -123,7 +123,7 @@ export default function App() {
 
       <main className="flex-1 w-full max-w-full min-w-0 px-3 sm:px-6 lg:px-8 pt-4 pb-24 md:py-6">
         {resolvedTab === 'overview' && (
-          <OverviewPage overviewData={overviewData} fleetData={fleetData} onNavigateTab={handleSelectTab} />
+          <OverviewPage overviewData={overviewData} fleetData={fleetData} onNavigateTab={handleSelectTab} isReadOnly={isReadOnly} />
         )}
         {resolvedTab === 'fleet' && <FleetPage fleetData={fleetData} isReadOnly={isReadOnly} />}
         {resolvedTab === 'ddos' && <DdosPage ddosData={ddosData} servers={fleetData.servers} isReadOnly={isReadOnly} />}
@@ -160,13 +160,15 @@ export default function App() {
         isReadOnly={isReadOnly}
       />
 
-      <AddServerModal
-        open={fleetData.addModalOpen}
-        onClose={() => fleetData.setAddModalOpen(false)}
-        provisioning={fleetData.provisioningResult}
-        onCreateServer={fleetData.createServer}
-        companySummary={fleetData.companySummary}
-      />
+      {!isReadOnly && (
+        <AddServerModal
+          open={fleetData.addModalOpen}
+          onClose={() => fleetData.setAddModalOpen(false)}
+          provisioning={fleetData.provisioningResult}
+          onCreateServer={fleetData.createServer}
+          companySummary={fleetData.companySummary}
+        />
+      )}
 
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
     </div>

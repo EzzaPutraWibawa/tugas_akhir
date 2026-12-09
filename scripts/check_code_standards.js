@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
-const IGNORE_TOP_DIRS = new Set(['node_modules', '.git', '.netlify', 'dist', 'legacy-public']);
+const IGNORE_TOP_DIRS = new Set(['node_modules', '.git', '.netlify', 'dist', 'legacy-public', 'tmp_client_experiment']);
 const SCAN_EXTS = new Set(['.js', '.jsx', '.mjs', '.html', '.css', '.py', '.ps1', '.sh', '.md', '.toml']);
 
 const EMOJI_RE = /(?:\p{Extended_Pictographic}|\uFE0F)/gu;

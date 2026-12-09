@@ -8,7 +8,8 @@ import { FleetDeviceGrid } from './FleetDeviceGrid';
 export function OverviewPage({
   overviewData,
   fleetData,
-  onNavigateTab
+  onNavigateTab,
+  isReadOnly = false
 }) {
   const {
     selectedNodeId,
@@ -42,6 +43,7 @@ export function OverviewPage({
           setAddModalOpen(true);
         }}
         hostInfo={hostInfo}
+        isReadOnly={isReadOnly}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">
@@ -67,6 +69,7 @@ export function OverviewPage({
         onInspect={inspectServer}
         onSetupAgent={openProvisioningForServer}
         onDelete={deleteServer}
+        isReadOnly={isReadOnly}
       />
     </section>
   );

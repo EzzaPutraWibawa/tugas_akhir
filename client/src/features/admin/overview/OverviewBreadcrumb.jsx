@@ -7,7 +7,8 @@ export function OverviewBreadcrumb({
   onSelectNode,
   onOpenFleet,
   onOpenAddServer,
-  hostInfo
+  hostInfo,
+  isReadOnly = false
 }) {
   const activeLabel =
     selectedNodeId === 'all'
@@ -64,25 +65,27 @@ export function OverviewBreadcrumb({
           </select>
         </div>
 
-        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
-          <button
-            type="button"
-            onClick={onOpenFleet}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#E5E9F2] text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-          >
-            <Radar className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-            <span className="truncate">Kelola Armada</span>
-          </button>
+        {!isReadOnly && (
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={onOpenFleet}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#E5E9F2] text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+            >
+              <Radar className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+              <span className="truncate">Kelola Armada</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={onOpenAddServer}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition shadow-xs"
-          >
-            <Plus className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Tambah Server</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={onOpenAddServer}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition shadow-xs"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Tambah Server</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

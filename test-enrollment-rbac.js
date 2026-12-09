@@ -170,6 +170,56 @@ async function runTests() {
       assert.strictEqual(r.status, 403, `Viewer ${method} ${endpoint} must return 403 (got ${r.status})`);
     }
 
+    // 8b. Multi-tenant analytics & Netdata isolation check (no global/host leak to viewer)
+    const incCreateRes = await fetch(`${baseUrl}/api/ddos/incident`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        server_id: 'local-host',
+        attack_type: 'Layer 7 Flood Isolation Probe',
+        mitigation_level: 3,
+        status: 'SELF_HEALED',
+        attackers: [{ ip: '203.0.113.55', request_count: 50, device_os: 'Android 14', target_port: 443 }]
+      })
+    });
+    assert.strictEqual(incCreateRes.status, 201);
+
+    const createEmptyViewer = await fetch(`${baseUrl}/api/auth/users`, {
+      method: 'POST',
+      headers: adminHdr,
+      body: JSON.stringify({
+        username: 'client_kosong',
+        password: 'ViewerPass123!',
+        display_name: 'Client Kosong',
+        role: 'viewer',
+        company_scope: 'PT_Kosong'
+      })
+    });
+    assert.strictEqual(createEmptyViewer.status, 201);
+
+    const emptyLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'client_kosong', password: 'ViewerPass123!' })
+    });
+    const emptyAuth = await emptyLoginRes.json();
+    const emptyHdr = { Authorization: `Bearer ${emptyAuth.token}` };
+
+    const [emptyStats, emptyEval, emptyDev, emptyLive, emptyHist, crossHostLive] = await Promise.all([
+      fetch(`${baseUrl}/api/ddos/stats`, { headers: emptyHdr }).then((r) => r.json()),
+      fetch(`${baseUrl}/api/ddos/evaluation-summary`, { headers: emptyHdr }).then((r) => r.json()),
+      fetch(`${baseUrl}/api/ddos/device-stats`, { headers: emptyHdr }).then((r) => r.json()),
+      fetch(`${baseUrl}/api/netdata/live`, { headers: emptyHdr }).then((r) => r.json()),
+      fetch(`${baseUrl}/api/netdata/history`, { headers: emptyHdr }).then((r) => r.json()),
+      fetch(`${baseUrl}/api/netdata/live?server_id=local-host`, { headers: viewerHdr }).then((r) => r.json())
+    ]);
+    assert.strictEqual(emptyStats.total_incidents, 0, 'Empty tenant must not see global incidents count');
+    assert.strictEqual(emptyEval.total_incidents, 0, 'Empty tenant evaluation summary must be 0');
+    assert.strictEqual(emptyDev.total, 0, 'Empty tenant device stats total must be 0');
+    assert.strictEqual(emptyLive.host_info.online, false, 'Empty tenant must not receive central VPS Netdata');
+    assert.deepStrictEqual(emptyHist.labels, [], 'Empty tenant must receive empty telemetry history');
+    assert.strictEqual(crossHostLive.host_info.online, false, 'Scoped viewer must not query local-host Netdata');
+
     // 9. Superadmin can rotate enrollment_key and old key immediately fails
     const rotateRes = await fetch(`${baseUrl}/api/settings/enrollment-key/rotate`, {
       method: 'POST',

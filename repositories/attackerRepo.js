@@ -2,6 +2,19 @@ const { queryAll, queryGet, queryRun } = require('../shared/db/client');
 const { getIndonesianDateTime } = require('../utils/dateTime');
 
 const attackerRepo = {
+  buildServerInClause(allowedServerIds, alias = '') {
+    if (!Array.isArray(allowedServerIds)) return { empty: false, whereClause: '', andClause: '', params: [] };
+    if (allowedServerIds.length === 0) return { empty: true, whereClause: ' WHERE 1=0', andClause: ' AND 1=0', params: [] };
+    const col = `${alias}server_id`;
+    const ph = allowedServerIds.map(() => '?').join(', ');
+    return {
+      empty: false,
+      whereClause: ` WHERE ${col} IN (${ph})`,
+      andClause: ` AND ${col} IN (${ph})`,
+      params: allowedServerIds
+    };
+  },
+
   async ingestLiveAttacker(data) {
     const ip = data.ip_address || data.ip || '127.0.0.1';
     const server_id = data.server_id || 'local-host';
@@ -110,8 +123,9 @@ const attackerRepo = {
     return queryAll(sql, params);
   },
 
-  async getDeviceStats() {
-    const countRow = await queryGet('SELECT COUNT(*) as count FROM attacker_profiles');
+  async getDeviceStats(allowedServerIds = null) {
+    const scope = attackerRepo.buildServerInClause(allowedServerIds);
+    const countRow = scope.empty ? { count: 0 } : await queryGet(`SELECT COUNT(*) as count FROM attacker_profiles${scope.whereClause}`, scope.params);
     const total = Number(countRow?.count || 0);
     if (total === 0) {
       return {
@@ -138,10 +152,10 @@ const attackerRepo = {
           ELSE 'Bots & Scripts'
         END AS os_category,
         COUNT(*) as count
-      FROM attacker_profiles
+      FROM attacker_profiles${scope.whereClause}
       GROUP BY os_category
       ORDER BY count DESC
-    `);
+    `, scope.params);
 
     const distribution = rows.map((r) => ({
       os: r.os_category,
@@ -152,13 +166,14 @@ const attackerRepo = {
     return { total, distribution };
   },
 
-  async getHourlyDistribution() {
-    const rows = await queryAll(`
+  async getHourlyDistribution(allowedServerIds = null) {
+    const scope = attackerRepo.buildServerInClause(allowedServerIds);
+    const rows = scope.empty ? [] : await queryAll(`
       SELECT attack_hour, COUNT(*) as hit_count
-      FROM attacker_profiles
+      FROM attacker_profiles${scope.whereClause}
       GROUP BY attack_hour
       ORDER BY attack_hour ASC
-    `);
+    `, scope.params);
 
     const hours = Array.from({ length: 24 }, (_, i) => ({
       hour: `${String(i).padStart(2, '0')}:00`,
@@ -173,27 +188,31 @@ const attackerRepo = {
     return hours;
   },
 
-  async getAllAttackersForExport() {
+  async getAllAttackersForExport(allowedServerIds = null) {
+    const scope = attackerRepo.buildServerInClause(allowedServerIds);
+    if (scope.empty) return [];
     return queryAll(`
       SELECT
         id, incident_id, ip_address, country, country_code, isp,
         asn_number, asn_org, target_port, device_os, device_type,
         attack_vector, request_count, day_name, attack_date, attack_time,
         action_taken, user_agent
-      FROM attacker_profiles
+      FROM attacker_profiles${scope.whereClause}
       ORDER BY created_at DESC
-    `);
+    `, scope.params);
   },
 
-  async getIncidentsForExport() {
+  async getIncidentsForExport(allowedServerIds = null) {
+    const scope = attackerRepo.buildServerInClause(allowedServerIds);
+    if (scope.empty) return [];
     return queryAll(`
       SELECT
         id, incident_id, server_id, server_ip, attack_type, mitigation_level,
         confidence_score, status, detected_at, mitigated_at, recovered_at,
         mttm_ms, mttr_ms, playbook_duration_ms, created_at
-      FROM ddos_incidents
+      FROM ddos_incidents${scope.whereClause}
       ORDER BY created_at DESC
-    `);
+    `, scope.params);
   }
 };
 

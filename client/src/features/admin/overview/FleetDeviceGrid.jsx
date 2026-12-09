@@ -1,7 +1,7 @@
 import React from 'react';
 import { Server, Activity, ShieldAlert, Trash2, Terminal, Building2 } from 'lucide-react';
 
-export function FleetDeviceGrid({ servers, onInspect, onSetupAgent, onDelete }) {
+export function FleetDeviceGrid({ servers, onInspect, onSetupAgent, onDelete, isReadOnly = false }) {
   return (
     <div className="tb-card rounded-2xl p-5">
       <div className="flex items-center justify-between gap-3 mb-4">
@@ -16,7 +16,9 @@ export function FleetDeviceGrid({ servers, onInspect, onSetupAgent, onDelete }) 
 
       {servers.length === 0 ? (
         <div className="text-center py-8 text-xs text-slate-400">
-          Belum ada server di armada. Klik Tambah Server untuk memulai.
+          {isReadOnly
+            ? 'Belum ada server yang terdaftar untuk perusahaan Anda. Hubungi administrator untuk pemasangan agent.'
+            : 'Belum ada server di armada. Klik Tambah Server untuk memulai.'}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -81,28 +83,30 @@ export function FleetDeviceGrid({ servers, onInspect, onSetupAgent, onDelete }) 
                   >
                     <Activity className="w-3.5 h-3.5" /> Inspect
                   </button>
-                  <div className="flex items-center gap-1.5">
-                    {srv.type === 'agent' && (
-                      <button
-                        type="button"
-                        onClick={() => onSetupAgent(srv.id)}
-                        className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-                        title="Provisioning Agent"
-                      >
-                        <Terminal className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                    {srv.id !== 'local-host' && (
-                      <button
-                        type="button"
-                        onClick={() => onDelete(srv.id, srv.name)}
-                        className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
-                        title="Hapus Server"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
+                  {!isReadOnly && (
+                    <div className="flex items-center gap-1.5">
+                      {srv.type === 'agent' && (
+                        <button
+                          type="button"
+                          onClick={() => onSetupAgent(srv.id)}
+                          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+                          title="Provisioning Agent"
+                        >
+                          <Terminal className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {srv.id !== 'local-host' && (
+                        <button
+                          type="button"
+                          onClick={() => onDelete(srv.id, srv.name)}
+                          className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
+                          title="Hapus Server"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             );

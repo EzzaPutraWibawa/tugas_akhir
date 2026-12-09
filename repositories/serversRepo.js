@@ -4,7 +4,7 @@ const { parseDefensePolicy } = require('../utils/policyParser');
 const serversRepo = {
   async getServers(companyScope = '*') {
     if (companyScope && companyScope !== '*') {
-      return queryAll('SELECT * FROM servers WHERE company_name = ? ORDER BY created_at DESC', [companyScope]);
+      return queryAll('SELECT * FROM servers WHERE LOWER(TRIM(company_name)) = LOWER(TRIM(?)) ORDER BY created_at DESC', [companyScope]);
     }
     return queryAll('SELECT * FROM servers ORDER BY created_at DESC');
   },

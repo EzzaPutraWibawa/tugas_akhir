@@ -4,6 +4,7 @@ const NetdataService = require('../../services/netdata');
 const TailscaleBridge = require('../../services/tailscale_bridge');
 const TelegramBot = require('../../services/telegram_bot');
 const { resolveAdminSession, resolveCompanyScope } = require('../../shared/middleware/authMiddleware');
+const { buildOfflineHostInfo, buildOfflineTelemetry } = require('../../services/netdata/telemetry');
 const { generateRandomHex } = require('../../utils/cryptoHelper');
 const { resolvePublicDashboardUrl } = require('../../utils/ipExtractor');
 
@@ -117,14 +118,36 @@ async function getTailscaleStatus(req, res) {
   res.json({ success: true, lan_dashboard_url: lanDashboardUrl, public_hub_url: publicHubUrl, ...status });
 }
 
+async function resolveScopedTelemetryId(req, serverId) {
+  const scope = await resolveCompanyScope(req);
+  if (scope === '*') return { blocked: false, targetId: serverId };
+  const scopedSrvs = await DB.getServers(scope);
+  if (scopedSrvs.length === 0) return { blocked: true, targetId: null };
+  if (serverId && serverId !== 'all') {
+    const allowed = scopedSrvs.some((s) => s.id === serverId);
+    return allowed ? { blocked: false, targetId: serverId } : { blocked: true, targetId: null };
+  }
+  const preferred = scopedSrvs.find((s) => s.status === 'online') || scopedSrvs[0];
+  return { blocked: false, targetId: preferred.id };
+}
+
 async function getNetdataLive(req, res) {
   const serverId = req.query.server_id || null;
   try {
+    const { blocked, targetId } = await resolveScopedTelemetryId(req, serverId);
+    if (blocked) {
+      return res.json({
+        success: true,
+        server_id: serverId || 'all',
+        host_info: buildOfflineHostInfo('Belum ada node perusahaan'),
+        telemetry: buildOfflineTelemetry()
+      });
+    }
     const [hostInfo, telemetry] = await Promise.all([
-      NetdataService.getHostInfo(serverId),
-      NetdataService.getLiveTelemetry(serverId)
+      NetdataService.getHostInfo(targetId),
+      NetdataService.getLiveTelemetry(targetId)
     ]);
-    res.json({ success: true, server_id: serverId || 'all', host_info: hostInfo, telemetry });
+    res.json({ success: true, server_id: targetId || 'all', host_info: hostInfo, telemetry });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -136,7 +159,11 @@ async function getNetdataHistory(req, res) {
   const points = parseInt(req.query.points, 10) || 60;
   const serverId = req.query.server_id || null;
   try {
-    res.json(await NetdataService.getChartHistory(chart, after, points, serverId));
+    const { blocked, targetId } = await resolveScopedTelemetryId(req, serverId);
+    if (blocked) {
+      return res.json({ success: false, remote_agent: false, simulated_fallback: false, chart, after, labels: [], series: {} });
+    }
+    res.json(await NetdataService.getChartHistory(chart, after, points, targetId));
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
