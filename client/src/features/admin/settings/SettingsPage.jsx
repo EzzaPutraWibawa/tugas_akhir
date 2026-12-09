@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Bell, Cpu, Download, Search, MessageSquare, Key, RefreshCw, Copy, Check } from 'lucide-react';
+import { Save, Bell, Cpu, Download, Search, MessageSquare, Key, RefreshCw, Copy, Check, Clock } from 'lucide-react';
 import { OperatorManagerCard } from './OperatorManagerCard';
 
 export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
   const { settings, operators, savingSettings, detectingChat, saveSettings, rotateEnrollmentKey, testAlerts, detectTelegramChat, createOperator, deleteOperator } = opsData;
   const isSuperadmin = user?.role === 'superadmin' || user?.company_scope === '*';
   const hubOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://70-153-26-64.sslip.io';
+  const [installOs, setInstallOs] = useState('linux');
   const enrollCmd = settings.enrollment_key
-    ? `curl -sSL "${hubOrigin}/install.sh?enroll_key=${settings.enrollment_key}&company=PT_Client&service=1" | sudo bash`
+    ? (installOs === 'windows'
+      ? `iwr "${hubOrigin}/install.ps1?enroll_key=${settings.enrollment_key}&company=PT_Client&service=1" -UseBasicParsing | iex`
+      : `curl -sSL "${hubOrigin}/install.sh?enroll_key=${settings.enrollment_key}&company=PT_Client&service=1" | sudo bash`)
     : '';
   const [copiedTarget, setCopiedTarget] = useState(null);
   const copyValue = (target, text) => {
@@ -23,7 +26,9 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
     alert_disk_threshold: '90',
     telegram_bot_token: '',
     telegram_chat_id: '',
-    discord_webhook_url: ''
+    discord_webhook_url: '',
+    offline_timeout_seconds: '25',
+    gemini_api_key: ''
   });
 
   useEffect(() => {
@@ -35,7 +40,9 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
       alert_disk_threshold: settings.alert_disk_threshold || '90',
       telegram_bot_token: settings.telegram_bot_token || '',
       telegram_chat_id: settings.telegram_chat_id || '',
-      discord_webhook_url: settings.discord_webhook_url || ''
+      discord_webhook_url: settings.discord_webhook_url || '',
+      offline_timeout_seconds: settings.offline_timeout_seconds || '25',
+      gemini_api_key: settings.gemini_api_key || ''
     }));
   }, [settings]);
 
@@ -65,9 +72,9 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
         )}
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        <div className="xl:col-span-6 space-y-5 min-w-0">
-          <form onSubmit={handleSave} className="space-y-5 text-xs">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+        <div className="xl:col-span-6 flex flex-col gap-5 min-w-0">
+          <form onSubmit={handleSave} className="flex-1 flex flex-col gap-5 text-xs">
             <div className="tb-card rounded-2xl p-5 space-y-4">
               <div className="flex items-center gap-2">
                 <Cpu className="w-4 h-4 text-indigo-600" />
@@ -158,16 +165,45 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
                 </button>
               </div>
             </div>
+
+            <div className="tb-card rounded-2xl p-5 flex-1 flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-indigo-600" />
+                  <h3 className="text-sm font-bold text-slate-900">Heartbeat Timeout & AI Forensic</h3>
+                </div>
+                <span className="text-[11px] text-slate-400">Opsional Gemini AI</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <div className="sm:col-span-4">
+                  <label className="block text-[11px] text-slate-500 mb-1">Offline Timeout (detik)</label>
+                  <input type="number" min="10" max="300" value={form.offline_timeout_seconds} onChange={(e) => setForm({ ...form, offline_timeout_seconds: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
+                </div>
+                <div className="sm:col-span-5">
+                  <label className="block text-[11px] text-slate-500 mb-1">Gemini API Key (Opsional)</label>
+                  <input type="password" autoComplete="new-password" placeholder="AIza... (kosong = Rule-Based)" value={form.gemini_api_key} onChange={(e) => setForm({ ...form, gemini_api_key: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
+                </div>
+                <div className="sm:col-span-3">
+                  <button type="submit" disabled={savingSettings} className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold disabled:opacity-60">
+                    <Save className="w-3.5 h-3.5" />
+                    <span>{savingSettings ? '...' : 'Simpan'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </form>
         </div>
 
-        <div className="xl:col-span-6 space-y-5 min-w-0">
+        <div className="xl:col-span-6 flex flex-col gap-5 min-w-0">
           <OperatorManagerCard
             user={user}
             operators={operators}
             onCreateOperator={createOperator}
             onDeleteOperator={deleteOperator}
             onChangePassword={onChangePassword}
+            portalUrl={hubOrigin}
+            copiedPortal={copiedTarget === 'portal'}
+            onCopyPortal={() => copyValue('portal', hubOrigin)}
           />
         </div>
 
@@ -205,8 +241,11 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
               </div>
               {enrollCmd && (
                 <div className="lg:col-span-7 rounded-xl bg-slate-900 p-3.5 space-y-2 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Perintah Install Client (Linux)</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1 rounded-lg bg-slate-800 p-0.5">
+                      <button type="button" onClick={() => setInstallOs('linux')} className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${installOs === 'linux' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`}>Linux (.sh)</button>
+                      <button type="button" onClick={() => setInstallOs('windows')} className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${installOs === 'windows' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`}>Windows (.ps1)</button>
+                    </div>
                     <button
                       type="button"
                       onClick={() => copyValue('cmd', enrollCmd)}
