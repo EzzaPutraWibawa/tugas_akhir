@@ -59,114 +59,99 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        <form onSubmit={handleSave} className="xl:col-span-7 space-y-5 text-xs min-w-0">
-          <div className="tb-card rounded-2xl p-5 space-y-4">
-            <div className="flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-indigo-600" />
-              <h3 className="text-sm font-bold text-slate-900">Netdata Agent & Resource Threshold</h3>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="sm:col-span-2 lg:col-span-1">
-                <label className="block text-[11px] text-slate-500 mb-1">Netdata URL</label>
-                <input type="text" value={form.netdata_host} onChange={(e) => setForm({ ...form, netdata_host: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
+        <div className="xl:col-span-6 space-y-5 min-w-0">
+          <form onSubmit={handleSave} className="space-y-5 text-xs">
+            <div className="tb-card rounded-2xl p-5 space-y-4">
+              <div className="flex items-center gap-2">
+                <Cpu className="w-4 h-4 text-indigo-600" />
+                <h3 className="text-sm font-bold text-slate-900">Netdata Agent & Resource Threshold</h3>
               </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">CPU Threshold (%)</label>
-                <input type="number" value={form.alert_cpu_threshold} onChange={(e) => setForm({ ...form, alert_cpu_threshold: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">RAM Threshold (%)</label>
-                <input type="number" value={form.alert_ram_threshold} onChange={(e) => setForm({ ...form, alert_ram_threshold: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">Disk Threshold (%)</label>
-                <input type="number" value={form.alert_disk_threshold} onChange={(e) => setForm({ ...form, alert_disk_threshold: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
-              </div>
-            </div>
-          </div>
-
-          <div className="tb-card rounded-2xl p-5 space-y-4">
-            <div className="flex items-center gap-2">
-              <Bell className="w-4 h-4 text-indigo-600" />
-              <h3 className="text-sm font-bold text-slate-900">Telegram & Discord Alert Channels</h3>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">Telegram Bot Token</label>
-                <input type="text" placeholder="123456:ABC..." value={form.telegram_bot_token} onChange={(e) => setForm({ ...form, telegram_bot_token: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">Telegram Chat ID</label>
-                <div className="flex gap-1.5">
-                  <input type="text" placeholder="mis. 987654321" value={form.telegram_chat_id} onChange={(e) => setForm({ ...form, telegram_chat_id: e.target.value })} className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
-                  <button
-                    type="button"
-                    disabled={detectingChat}
-                    onClick={async () => {
-                      const detected = await detectTelegramChat(form.telegram_bot_token);
-                      if (detected) setForm((prev) => ({ ...prev, telegram_chat_id: detected }));
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#ECEFFE] hover:bg-indigo-100 text-[#4348B5] font-semibold shrink-0 disabled:opacity-60"
-                    title="Ambil Chat ID otomatis setelah kirim /start"
-                  >
-                    <Search className="w-3.5 h-3.5" />
-                    <span>{detectingChat ? '...' : 'Deteksi'}</span>
-                  </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="sm:col-span-2 lg:col-span-1">
+                  <label className="block text-[11px] text-slate-500 mb-1">Netdata URL</label>
+                  <input type="text" value={form.netdata_host} onChange={(e) => setForm({ ...form, netdata_host: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">CPU Threshold (%)</label>
+                  <input type="number" value={form.alert_cpu_threshold} onChange={(e) => setForm({ ...form, alert_cpu_threshold: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">RAM Threshold (%)</label>
+                  <input type="number" value={form.alert_ram_threshold} onChange={(e) => setForm({ ...form, alert_ram_threshold: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Disk Threshold (%)</label>
+                  <input type="number" value={form.alert_disk_threshold} onChange={(e) => setForm({ ...form, alert_disk_threshold: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
                 </div>
               </div>
-              <div className="sm:col-span-2 lg:col-span-1">
-                <label className="block text-[11px] text-slate-500 mb-1">Discord Webhook URL</label>
-                <input type="text" placeholder="https://discord.com/api/webhooks/..." value={form.discord_webhook_url} onChange={(e) => setForm({ ...form, discord_webhook_url: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
-              </div>
             </div>
 
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1.5 text-[11px] text-slate-600">
-              <div className="flex items-center gap-1.5 font-bold text-slate-800">
-                <MessageSquare className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                <span>Panduan Aktivasi Bot Telegram HP (Notifikasi + Perintah 2-Arah)</span>
-              </div>
-              <div>1. Buat bot di Telegram via @BotFather (/newbot) lalu tempel Token ke kolom di atas.</div>
-              <div>2. Buka chat bot baru Anda di HP lalu kirim /start, kemudian klik tombol Deteksi, Simpan Pengaturan, dan Uji Notifikasi.</div>
-              <div className="font-mono text-[10px] text-indigo-700 break-words">
-                Perintah Bot HP: /status | /nodes | /threats | /sla | /settings | /mitigate 3 | /recover
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => testAlerts(form)}
-                className="w-full sm:w-auto px-4 py-2 rounded-xl border border-[#E5E9F2] bg-white hover:bg-slate-50 text-slate-700 font-semibold"
-              >
-                Uji Notifikasi
-              </button>
-              <button
-                type="submit"
-                disabled={savingSettings}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white font-semibold disabled:opacity-60"
-              >
-                <Save className="w-3.5 h-3.5" />
-                <span>{savingSettings ? 'Menyimpan...' : 'Simpan Pengaturan'}</span>
-              </button>
-            </div>
-          </div>
-        </form>
-
-        <div className="xl:col-span-5 space-y-5 min-w-0">
-          <div className="tb-card rounded-2xl p-5 space-y-2 text-xs">
-            <div className="flex items-center justify-between gap-2">
+            <div className="tb-card rounded-2xl p-5 space-y-4">
               <div className="flex items-center gap-2">
-                <Smartphone className="w-4 h-4 text-indigo-600" />
-                <h3 className="text-sm font-bold text-slate-900">Mobile Native App (PWA)</h3>
+                <Bell className="w-4 h-4 text-indigo-600" />
+                <h3 className="text-sm font-bold text-slate-900">Telegram & Discord Alert Channels</h3>
               </div>
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${pwa?.isStandalone ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-[#ECEFFE] text-[#4348B5] border-indigo-200'}`}>
-                {pwa?.isStandalone ? 'STANDALONE AKTIF' : 'SIAP DIPASANG'}
-              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Telegram Bot Token</label>
+                  <input type="text" placeholder="123456:ABC..." value={form.telegram_bot_token} onChange={(e) => setForm({ ...form, telegram_bot_token: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Telegram Chat ID</label>
+                  <div className="flex gap-1.5">
+                    <input type="text" placeholder="mis. 987654321" value={form.telegram_chat_id} onChange={(e) => setForm({ ...form, telegram_chat_id: e.target.value })} className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
+                    <button
+                      type="button"
+                      disabled={detectingChat}
+                      onClick={async () => {
+                        const detected = await detectTelegramChat(form.telegram_bot_token);
+                        if (detected) setForm((prev) => ({ ...prev, telegram_chat_id: detected }));
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#ECEFFE] hover:bg-indigo-100 text-[#4348B5] font-semibold shrink-0 disabled:opacity-60"
+                      title="Ambil Chat ID otomatis setelah kirim /start"
+                    >
+                      <Search className="w-3.5 h-3.5" />
+                      <span>{detectingChat ? '...' : 'Deteksi'}</span>
+                    </button>
+                  </div>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] text-slate-500 mb-1">Discord Webhook URL</label>
+                  <input type="text" placeholder="https://discord.com/api/webhooks/..." value={form.discord_webhook_url} onChange={(e) => setForm({ ...form, discord_webhook_url: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono" />
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1.5 text-[11px] text-slate-600">
+                <div className="flex items-center gap-1.5 font-bold text-slate-800">
+                  <MessageSquare className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                  <span>Panduan Aktivasi Bot Telegram HP (Notifikasi + Perintah 2-Arah)</span>
+                </div>
+                <div>1. Buat bot di Telegram via @BotFather (/newbot) lalu tempel Token ke kolom di atas.</div>
+                <div>2. Buka chat bot baru Anda di HP lalu kirim /start, kemudian klik tombol Deteksi, Simpan Pengaturan, dan Uji Notifikasi.</div>
+                <div className="font-mono text-[10px] text-indigo-700 break-words">
+                  Perintah Bot HP: /status | /nodes | /threats | /sla | /settings | /mitigate 3 | /recover
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => testAlerts(form)}
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl border border-[#E5E9F2] bg-white hover:bg-slate-50 text-slate-700 font-semibold"
+                >
+                  Uji Notifikasi
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingSettings}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white font-semibold disabled:opacity-60"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{savingSettings ? 'Menyimpan...' : 'Simpan Pengaturan'}</span>
+                </button>
+              </div>
             </div>
-            <p className="text-slate-600 leading-relaxed">
-              Buka dashboard melalui URL HTTPS (Cloudflare Tunnel atau Netlify) di Chrome Android atau Safari iOS lalu pilih Add to Home Screen untuk menjalankan ServerPulse layar penuh tanpa bilah alamat.
-            </p>
-          </div>
+          </form>
 
           {isSuperadmin && (
             <div className="tb-card rounded-2xl p-5 space-y-3 text-xs">
@@ -203,7 +188,9 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
               )}
             </div>
           )}
+        </div>
 
+        <div className="xl:col-span-6 space-y-5 min-w-0">
           <OperatorManagerCard
             user={user}
             operators={operators}
@@ -211,6 +198,21 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
             onDeleteOperator={deleteOperator}
             onChangePassword={onChangePassword}
           />
+
+          <div className="tb-card rounded-2xl p-5 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Smartphone className="w-4 h-4 text-indigo-600" />
+                <h3 className="text-sm font-bold text-slate-900">Mobile Native App (PWA)</h3>
+              </div>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${pwa?.isStandalone ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-[#ECEFFE] text-[#4348B5] border-indigo-200'}`}>
+                {pwa?.isStandalone ? 'STANDALONE AKTIF' : 'SIAP DIPASANG'}
+              </span>
+            </div>
+            <p className="text-slate-600 leading-relaxed">
+              Buka dashboard melalui URL HTTPS (Cloudflare Tunnel atau Netlify) di Chrome Android atau Safari iOS lalu pilih Add to Home Screen untuk menjalankan ServerPulse layar penuh tanpa bilah alamat.
+            </p>
+          </div>
         </div>
       </div>
     </section>
