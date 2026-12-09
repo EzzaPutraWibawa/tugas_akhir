@@ -16,6 +16,7 @@ const authRepo = {
       full_name: user.full_name,
       role: user.role,
       company_scope: user.company_scope || '*',
+      avatar_url: user.avatar_url || '',
       last_login: user.last_login
     };
   },
@@ -43,7 +44,7 @@ const authRepo = {
   },
 
   async listAdminUsers() {
-    return queryAll('SELECT id, username, full_name, role, company_scope, last_login, created_at FROM admin_users ORDER BY id ASC');
+    return queryAll('SELECT id, username, full_name, role, company_scope, COALESCE(avatar_url, \'\') AS avatar_url, last_login, created_at FROM admin_users ORDER BY id ASC');
   },
 
   async deleteAdminUser(username) {
@@ -73,7 +74,7 @@ const authRepo = {
     if (!token) return null;
     const now = Date.now();
     return queryGet(
-      `SELECT s.token, s.username, s.expires_at, u.full_name, u.role, COALESCE(u.company_scope, '*') AS company_scope
+      `SELECT s.token, s.username, s.expires_at, u.full_name, u.role, COALESCE(u.company_scope, '*') AS company_scope, COALESCE(u.avatar_url, '') AS avatar_url
        FROM admin_sessions s
        JOIN admin_users u ON s.username = u.username
        WHERE s.token = ? AND s.expires_at > ?`,
@@ -97,6 +98,34 @@ const authRepo = {
     const newHash = hashPassword(newPassword, newSalt);
     await queryRun('UPDATE admin_users SET password_hash = ?, salt = ? WHERE username = ?', [newHash, newSalt, username]);
     return { success: true };
+  },
+
+  async updateAdminProfile(username, { full_name, avatar_url } = {}) {
+    const user = await queryGet('SELECT id, username, full_name, role, company_scope, avatar_url FROM admin_users WHERE username = ?', [username]);
+    if (!user) return { success: false, error: 'User tidak ditemukan' };
+
+    const nextName = full_name !== undefined ? (String(full_name).trim() || user.full_name) : user.full_name;
+    let nextAvatar = user.avatar_url || '';
+    if (avatar_url !== undefined) {
+      const raw = String(avatar_url || '').trim();
+      const valid = raw === '' || /^https:\/\/.+/i.test(raw) || /^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,/i.test(raw);
+      if (!valid || raw.length > 250000) {
+        return { success: false, error: 'Format atau ukuran foto profil tidak valid.' };
+      }
+      nextAvatar = raw;
+    }
+
+    await queryRun('UPDATE admin_users SET full_name = ?, avatar_url = ? WHERE username = ?', [nextName, nextAvatar, username]);
+    return {
+      success: true,
+      user: {
+        username: user.username,
+        full_name: nextName,
+        role: user.role,
+        company_scope: user.company_scope || '*',
+        avatar_url: nextAvatar
+      }
+    };
   }
 };
 

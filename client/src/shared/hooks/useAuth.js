@@ -99,6 +99,27 @@ export function useAuth(showToast) {
     }
   }, [showToast]);
 
+  const updateProfile = useCallback(async ({ full_name, avatar_url }) => {
+    try {
+      const res = await authFetch('/api/auth/profile', {
+        method: 'POST',
+        body: JSON.stringify({ full_name, avatar_url })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast?.('Gagal Memperbarui Profil', data.error || 'Terjadi kesalahan', 'danger');
+        return false;
+      }
+      setStoredSession(getStoredToken(), data.user);
+      setUser(data.user);
+      showToast?.('Profil Diperbarui', 'Foto profil akun berhasil disimpan.', 'success');
+      return true;
+    } catch (err) {
+      showToast?.('Error', err.message, 'danger');
+      return false;
+    }
+  }, [showToast]);
+
   return {
     user,
     checking,
@@ -107,6 +128,7 @@ export function useAuth(showToast) {
     login,
     logout,
     changePassword,
+    updateProfile,
     isAuthenticated: Boolean(user)
   };
 }

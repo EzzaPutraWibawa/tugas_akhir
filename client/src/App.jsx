@@ -7,6 +7,7 @@ import { usePwaInstall } from './shared/hooks/usePwaInstall';
 import { ToastContainer } from './shared/components/ToastContainer';
 import { LoginPage } from './features/public/LoginPage';
 import { AdminHeader } from './features/admin/components/layout/AdminHeader';
+import { AdminSidebar } from './features/admin/components/layout/AdminSidebar';
 import { MobileBottomNav } from './features/admin/components/layout/MobileBottomNav';
 import { OverviewPage } from './features/admin/overview/OverviewPage';
 import { FleetPage } from './features/admin/fleet/FleetPage';
@@ -106,39 +107,51 @@ export default function App() {
   const attackCount = fleetData.servers.filter((s) => s.is_under_attack).length;
 
   return (
-    <div id="app-dashboard" className="min-h-[100dvh] w-full max-w-full overflow-x-clip flex flex-col bg-[#F4F6FA]">
-      <AdminHeader
+    <div id="app-dashboard" className="min-h-[100dvh] w-full max-w-full overflow-x-clip flex flex-col md:flex-row bg-[#F4F6FA]">
+      <AdminSidebar
         user={auth.user}
         activeTab={resolvedTab}
         onSelectTab={handleSelectTab}
-        wsConnected={connected}
-        wsLabel={wsLabel}
-        syncing={overviewData.syncing}
-        onSyncNow={overviewData.syncNow}
-        onLogout={auth.logout}
         attackCount={attackCount}
         isReadOnly={isReadOnly}
-        pwa={pwa}
+        wsConnected={connected}
+        wsLabel={wsLabel}
+        onUpdateProfile={auth.updateProfile}
+        onLogout={auth.logout}
       />
 
-      <main className="flex-1 w-full max-w-full min-w-0 px-3 sm:px-6 lg:px-8 pt-4 pb-24 md:py-6">
-        {resolvedTab === 'overview' && (
-          <OverviewPage overviewData={overviewData} fleetData={fleetData} onNavigateTab={handleSelectTab} isReadOnly={isReadOnly} />
-        )}
-        {resolvedTab === 'fleet' && <FleetPage fleetData={fleetData} isReadOnly={isReadOnly} />}
-        {resolvedTab === 'ddos' && <DdosPage ddosData={ddosData} servers={fleetData.servers} isReadOnly={isReadOnly} />}
-        {resolvedTab === 'mitigation' && !isReadOnly && <MitigationPage servers={fleetData.servers} ddosData={ddosData} />}
-        {resolvedTab === 'incidents' && (
-          <IncidentsPage
-            incidents={opsData.incidents}
-            evalSummary={opsData.evalSummary}
-            onRefresh={opsData.fetchIncidents}
-          />
-        )}
-        {resolvedTab === 'settings' && !isReadOnly && (
-          <SettingsPage user={auth.user} opsData={opsData} onChangePassword={auth.changePassword} pwa={pwa} />
-        )}
-      </main>
+      <div className="flex-1 min-w-0 flex flex-col">
+        <AdminHeader
+          user={auth.user}
+          activeTab={resolvedTab}
+          wsConnected={connected}
+          wsLabel={wsLabel}
+          syncing={overviewData.syncing}
+          onSyncNow={overviewData.syncNow}
+          onLogout={auth.logout}
+          isReadOnly={isReadOnly}
+          pwa={pwa}
+        />
+
+        <main className="flex-1 w-full max-w-full min-w-0 px-3 sm:px-6 lg:px-8 pt-4 pb-24 md:py-6">
+          {resolvedTab === 'overview' && (
+            <OverviewPage overviewData={overviewData} fleetData={fleetData} onNavigateTab={handleSelectTab} isReadOnly={isReadOnly} />
+          )}
+          {resolvedTab === 'fleet' && <FleetPage fleetData={fleetData} isReadOnly={isReadOnly} />}
+          {resolvedTab === 'ddos' && <DdosPage ddosData={ddosData} servers={fleetData.servers} isReadOnly={isReadOnly} />}
+          {resolvedTab === 'mitigation' && !isReadOnly && <MitigationPage servers={fleetData.servers} ddosData={ddosData} />}
+          {resolvedTab === 'incidents' && (
+            <IncidentsPage
+              incidents={opsData.incidents}
+              evalSummary={opsData.evalSummary}
+              onRefresh={opsData.fetchIncidents}
+            />
+          )}
+          {resolvedTab === 'settings' && !isReadOnly && (
+            <SettingsPage user={auth.user} opsData={opsData} onChangePassword={auth.changePassword} pwa={pwa} />
+          )}
+        </main>
+      </div>
 
       <MobileBottomNav
         activeTab={resolvedTab}

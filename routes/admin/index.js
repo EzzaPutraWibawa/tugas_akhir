@@ -13,6 +13,7 @@ const router = express.Router();
 // Admin Auth & Tenant Operator Management
 router.get('/api/auth/me', requireAdminAuth, adminAuthCtrl.getMe);
 router.post('/api/auth/change-password', requireAdminAuth, asyncHandler(adminAuthCtrl.changePassword));
+router.post('/api/auth/profile', requireAdminAuth, requireOperatorWrite, asyncHandler(adminAuthCtrl.updateProfile));
 router.get('/api/auth/users', requireAdminAuth, asyncHandler(adminAuthCtrl.listUsers));
 router.post('/api/auth/users', requireAdminAuth, asyncHandler(adminAuthCtrl.createUser));
 router.delete('/api/auth/users/:username', requireAdminAuth, asyncHandler(adminAuthCtrl.deleteUser));

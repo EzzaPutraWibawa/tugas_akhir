@@ -11,6 +11,7 @@ const SCHEMA_STATEMENTS = [
     full_name TEXT DEFAULT 'Chief Security Officer',
     role TEXT DEFAULT 'superadmin',
     company_scope TEXT DEFAULT '*',
+    avatar_url TEXT DEFAULT '',
     last_login INTEGER,
     created_at INTEGER NOT NULL
   )`,
@@ -168,7 +169,10 @@ async function migrateSchema() {
       { name: 'attack_hour', type: 'INTEGER DEFAULT 0' },
       { name: 'server_id', type: "TEXT DEFAULT 'local-host'" }
     ]),
-    ensureMissingColumns('admin_users', [{ name: 'company_scope', type: "TEXT DEFAULT '*'" }]),
+    ensureMissingColumns('admin_users', [
+      { name: 'company_scope', type: "TEXT DEFAULT '*'" },
+      { name: 'avatar_url', type: "TEXT DEFAULT ''" }
+    ]),
     ensureMissingColumns('servers', [
       { name: 'netdata_url', type: "TEXT DEFAULT 'http://localhost:19999'" },
       { name: 'company_name', type: "TEXT DEFAULT 'Internal Infrastructure'" },

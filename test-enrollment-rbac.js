@@ -220,6 +220,28 @@ async function runTests() {
     assert.deepStrictEqual(emptyHist.labels, [], 'Empty tenant must receive empty telemetry history');
     assert.strictEqual(crossHostLive.host_info.online, false, 'Scoped viewer must not query local-host Netdata');
 
+    // 9b. Admin profile photo upload & viewer 403 check
+    const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const profRes = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'POST',
+      headers: adminHdr,
+      body: JSON.stringify({ avatar_url: tinyPng })
+    });
+    assert.strictEqual(profRes.status, 200);
+    const profJson = await profRes.json();
+    assert.strictEqual(profJson.user.avatar_url, tinyPng);
+
+    const meRes = await fetch(`${baseUrl}/api/auth/me`, { headers: adminHdr });
+    const meJson = await meRes.json();
+    assert.strictEqual(meJson.user.avatar_url, tinyPng);
+
+    const viewerProfRes = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'POST',
+      headers: viewerHdr,
+      body: JSON.stringify({ avatar_url: tinyPng })
+    });
+    assert.strictEqual(viewerProfRes.status, 403);
+
     // 9. Superadmin can rotate enrollment_key and old key immediately fails
     const rotateRes = await fetch(`${baseUrl}/api/settings/enrollment-key/rotate`, {
       method: 'POST',

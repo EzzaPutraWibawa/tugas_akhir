@@ -42,7 +42,7 @@ process.on('unhandledRejection', (reason) => {
 });
 
 app.use(createCorsMiddleware());
-app.use(express.json());
+app.use(express.json({ limit: '512kb' }));
 app.use(createWafMiddleware());
 
 // Serve Vite production bundle in dist/ when built; fallback to legacy public/

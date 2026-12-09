@@ -40,4 +40,11 @@ async function deleteUser(req, res) {
   res.json(result);
 }
 
-module.exports = { getMe, changePassword, listUsers, createUser, deleteUser };
+async function updateProfile(req, res) {
+  const { full_name, avatar_url } = req.body || {};
+  const result = await DB.updateAdminProfile(req.adminUser.username, { full_name, avatar_url });
+  if (!result.success) return res.status(400).json({ error: result.error });
+  res.json(result);
+}
+
+module.exports = { getMe, changePassword, updateProfile, listUsers, createUser, deleteUser };
