@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Bell, Cpu, Smartphone, Download, Search, MessageSquare, Key, RefreshCw, Copy } from 'lucide-react';
+import { Save, Bell, Cpu, Download, Search, MessageSquare, Key, RefreshCw, Copy, Check } from 'lucide-react';
 import { OperatorManagerCard } from './OperatorManagerCard';
 
 export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
@@ -9,6 +9,13 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
   const enrollCmd = settings.enrollment_key
     ? `curl -sSL "${hubOrigin}/install.sh?enroll_key=${settings.enrollment_key}&company=PT_Client&service=1" | sudo bash`
     : '';
+  const [copiedTarget, setCopiedTarget] = useState(null);
+  const copyValue = (target, text) => {
+    if (!text) return;
+    navigator.clipboard?.writeText(text);
+    setCopiedTarget(target);
+    setTimeout(() => setCopiedTarget((prev) => (prev === target ? null : prev)), 2000);
+  };
   const [form, setForm] = useState({
     netdata_host: 'http://localhost:19999',
     alert_cpu_threshold: '85',
@@ -175,16 +182,30 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
                 <input type="text" readOnly value={settings.enrollment_key || 'Memuat key...'} className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono text-[11px]" />
                 <button
                   type="button"
-                  onClick={() => enrollCmd && navigator.clipboard?.writeText(enrollCmd)}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold shrink-0"
+                  onClick={() => copyValue('key', settings.enrollment_key)}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold shrink-0"
                 >
-                  <Copy className="w-3.5 h-3.5" /> Salin Install
+                  {copiedTarget === 'key' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedTarget === 'key' ? 'Tersalin!' : 'Salin Key'}</span>
                 </button>
               </div>
               {enrollCmd && (
-                <pre className="p-2.5 rounded-xl bg-slate-900 text-slate-100 text-[10px] font-mono overflow-x-auto whitespace-pre-wrap break-all">
-                  {enrollCmd}
-                </pre>
+                <div className="rounded-xl bg-slate-900 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Perintah Install Client (Linux)</span>
+                    <button
+                      type="button"
+                      onClick={() => copyValue('cmd', enrollCmd)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold shrink-0"
+                    >
+                      {copiedTarget === 'cmd' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      <span>{copiedTarget === 'cmd' ? 'Tersalin!' : 'Salin Install'}</span>
+                    </button>
+                  </div>
+                  <pre className="text-slate-100 text-[10px] font-mono overflow-x-auto whitespace-pre-wrap break-all">
+                    {enrollCmd}
+                  </pre>
+                </div>
               )}
             </div>
           )}
@@ -198,21 +219,6 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
             onDeleteOperator={deleteOperator}
             onChangePassword={onChangePassword}
           />
-
-          <div className="tb-card rounded-2xl p-5 space-y-2 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Smartphone className="w-4 h-4 text-indigo-600" />
-                <h3 className="text-sm font-bold text-slate-900">Mobile Native App (PWA)</h3>
-              </div>
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${pwa?.isStandalone ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-[#ECEFFE] text-[#4348B5] border-indigo-200'}`}>
-                {pwa?.isStandalone ? 'STANDALONE AKTIF' : 'SIAP DIPASANG'}
-              </span>
-            </div>
-            <p className="text-slate-600 leading-relaxed">
-              Buka dashboard melalui URL HTTPS (Cloudflare Tunnel atau Netlify) di Chrome Android atau Safari iOS lalu pilih Add to Home Screen untuk menjalankan ServerPulse layar penuh tanpa bilah alamat.
-            </p>
-          </div>
         </div>
       </div>
     </section>
