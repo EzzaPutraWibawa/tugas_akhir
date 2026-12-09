@@ -1,3 +1,5 @@
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/ezzaputrawibawa/tugas_akhir?utm_source=readme&utm_medium=badge)
+
 # ServerPulse - Real-time Server Monitoring Platform 
 
 **ServerPulse** adalah platform pemantauan server dan observabilitas mandiri (*self-hosted*) yang modern, ringan, dan responsif. Dirancang untuk memudahkan sysadmin dan developer memantau kesehatan server, beban resource, ketersediaan (uptime SLA), dan insiden secara terpusat tanpa biaya berlangganan.
