@@ -159,56 +159,6 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
               </div>
             </div>
           </form>
-
-          {isSuperadmin && (
-            <div className="tb-card rounded-2xl p-5 space-y-3 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Key className="w-4 h-4 text-indigo-600" />
-                  <h3 className="text-sm font-bold text-slate-900">Client Auto-Enrollment Key (Pasang Langsung di Client)</h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={rotateEnrollmentKey}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ECEFFE] hover:bg-indigo-100 text-[#4348B5] font-semibold"
-                >
-                  <RefreshCw className="w-3 h-3" /> Putar Key
-                </button>
-              </div>
-              <p className="text-slate-500">
-                Jalankan perintah ini langsung di server client untuk mendaftar otomatis ke VPS tanpa membuka dashboard lebih dulu (ganti <code className="font-mono">PT_Client</code>).
-              </p>
-              <div className="flex items-center gap-2">
-                <input type="text" readOnly value={settings.enrollment_key || 'Memuat key...'} className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono text-[11px]" />
-                <button
-                  type="button"
-                  onClick={() => copyValue('key', settings.enrollment_key)}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold shrink-0"
-                >
-                  {copiedTarget === 'key' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedTarget === 'key' ? 'Tersalin!' : 'Salin Key'}</span>
-                </button>
-              </div>
-              {enrollCmd && (
-                <div className="rounded-xl bg-slate-900 p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Perintah Install Client (Linux)</span>
-                    <button
-                      type="button"
-                      onClick={() => copyValue('cmd', enrollCmd)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold shrink-0"
-                    >
-                      {copiedTarget === 'cmd' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                      <span>{copiedTarget === 'cmd' ? 'Tersalin!' : 'Salin Install'}</span>
-                    </button>
-                  </div>
-                  <pre className="text-slate-100 text-[10px] font-mono overflow-x-auto whitespace-pre-wrap break-all">
-                    {enrollCmd}
-                  </pre>
-                </div>
-              )}
-            </div>
-          )}
         </div>
 
         <div className="xl:col-span-6 space-y-5 min-w-0">
@@ -220,6 +170,60 @@ export function SettingsPage({ user, opsData, onChangePassword, pwa }) {
             onChangePassword={onChangePassword}
           />
         </div>
+
+        {isSuperadmin && (
+          <div className="xl:col-span-12 tb-card rounded-2xl p-5 space-y-3 text-xs min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Key className="w-4 h-4 text-indigo-600" />
+                <h3 className="text-sm font-bold text-slate-900">Client Auto-Enrollment Key (Pasang Langsung di Client)</h3>
+              </div>
+              <button
+                type="button"
+                onClick={rotateEnrollmentKey}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ECEFFE] hover:bg-indigo-100 text-[#4348B5] font-semibold"
+              >
+                <RefreshCw className="w-3 h-3" /> Putar Key
+              </button>
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+              <div className="lg:col-span-5 space-y-2.5 min-w-0">
+                <p className="text-slate-500">
+                  Jalankan perintah ini langsung di server client untuk mendaftar otomatis ke VPS tanpa membuka dashboard lebih dulu (ganti <code className="font-mono">PT_Client</code>).
+                </p>
+                <div className="flex items-center gap-2">
+                  <input type="text" readOnly value={settings.enrollment_key || 'Memuat key...'} className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono text-[11px]" />
+                  <button
+                    type="button"
+                    onClick={() => copyValue('key', settings.enrollment_key)}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold shrink-0"
+                  >
+                    {copiedTarget === 'key' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedTarget === 'key' ? 'Tersalin!' : 'Salin Key'}</span>
+                  </button>
+                </div>
+              </div>
+              {enrollCmd && (
+                <div className="lg:col-span-7 rounded-xl bg-slate-900 p-3.5 space-y-2 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Perintah Install Client (Linux)</span>
+                    <button
+                      type="button"
+                      onClick={() => copyValue('cmd', enrollCmd)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold shrink-0"
+                    >
+                      {copiedTarget === 'cmd' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      <span>{copiedTarget === 'cmd' ? 'Tersalin!' : 'Salin Install'}</span>
+                    </button>
+                  </div>
+                  <pre className="text-slate-100 text-[11px] font-mono overflow-x-auto whitespace-pre-wrap break-all">
+                    {enrollCmd}
+                  </pre>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );
