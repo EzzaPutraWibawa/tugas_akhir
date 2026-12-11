@@ -59,7 +59,12 @@ function resolveBundledAgentScript(fileName) {
   if (fileName === 'agent.py') {
     return bundlePythonParts(
       'agent/agent.py',
-      ['agent/core/system_metrics.py', 'agent/core/firewall_driver.py', 'agent/core/local_guard.py'],
+      [
+        'agent/core/system_metrics.py',
+        'agent/core/firewall_driver.py',
+        'agent/core/local_guard.py',
+        'agent/core/service_watchdog.py'
+      ],
       ['core', 'agent.core']
     );
   }

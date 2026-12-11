@@ -77,14 +77,51 @@ async function postMetrics(req, res) {
   });
 }
 
+async function handleServiceWatchdogAlert(srv, body, now) {
+  const svc = String(body.service || 'service').trim();
+  const ev = String(body.event || 'SERVICE_AUTO_RESTARTED').toUpperCase();
+  const recMs = Math.max(0, Number(body.recovery_ms) || 0);
+  const details = String(body.details || `${svc}: ${ev}`);
+
+  if (ev === 'SERVICE_AUTO_RESTARTED') {
+    await DB.createIncident({
+      server_id: srv.id,
+      server_name: srv.name,
+      event_type: 'service_auto_restarted',
+      details,
+      started_at: now - recMs,
+      resolved_at: now,
+      duration_seconds: Math.max(1, Math.round(recMs / 1000))
+    });
+    Notifier.sendAlert({ serverId: srv.id, serverName: srv.name, eventType: 'recovered', message: details, level: 'success' }).catch(() => {});
+  } else if (ev === 'SERVICE_RECOVERED') {
+    await DB.resolveIncident(srv.id, 'service_down');
+    Notifier.sendAlert({ serverId: srv.id, serverName: srv.name, eventType: 'recovered', message: details, level: 'success' }).catch(() => {});
+  } else {
+    await DB.createIncident(srv.id, srv.name, 'service_down', details);
+    Notifier.sendAlert({ serverId: srv.id, serverName: srv.name, eventType: 'offline', message: details, level: 'danger' }).catch(() => {});
+  }
+
+  broadcast({
+    type: 'service_watchdog_event',
+    data: { server_id: srv.id, server_name: srv.name, service: svc, event: ev, recovery_ms: recMs, details, timestamp: now }
+  });
+  return { success: true, server_id: srv.id, category: 'service_watchdog', event: ev, recovery_ms: recMs };
+}
+
 async function postNodeAlert(req, res) {
   const srv = req.agentServer;
   const body = req.body || {};
+  const now = Date.now();
+  if (body.category === 'service_watchdog') {
+    const wdRes = await handleServiceWatchdogAlert(srv, body, now);
+    const code = (wdRes.event === 'SERVICE_DOWN' || wdRes.event === 'SERVICE_RECOVERY_FAILED') ? 201 : 200;
+    return res.status(code).json(wdRes);
+  }
   const status = String(body.status || 'SELF_HEALED').toUpperCase();
   const level = parseInt(body.mitigation_level || body.level, 10) || (status === 'NORMAL' ? 0 : 3);
   const attackType = body.attack_type || 'Layer 7 HTTP Request Flood';
   const serverIp = body.server_ip || srv.public_ip || extractClientIp(req);
-  const now = Date.now();
 
   if (status === 'NORMAL' || status === 'RECOVERED' || level === 0) {
     const recMeta = await DB.markLatestIncidentRecovered(now, srv.id);

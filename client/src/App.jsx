@@ -62,6 +62,11 @@ export default function App() {
       opsData.fetchIncidents();
     } else if (msg.type === 'metrics_update') {
       fleetData.fetchServers();
+    } else if (msg.type === 'service_watchdog_event') {
+      const ok = msg.data?.event === 'SERVICE_AUTO_RESTARTED' || msg.data?.event === 'SERVICE_RECOVERED';
+      showToast('Service Watchdog', msg.data?.details || 'Pembaruan status layanan', ok ? 'success' : 'danger');
+      fleetData.fetchServers();
+      opsData.fetchIncidents();
     }
   }, [ddosData, fleetData, opsData, showToast]);
 

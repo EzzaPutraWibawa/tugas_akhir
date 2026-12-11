@@ -9,6 +9,7 @@ export function InspectPolicyPanel({ server, attackers = [], availabilityInciden
   const [rateLimit, setRateLimit] = useState(DEFAULT_POLICY.rate_limit_per_10s);
   const [firewallMode, setFirewallMode] = useState(DEFAULT_POLICY.firewall_mode);
   const [portsCsv, setPortsCsv] = useState('80,443,8080');
+  const [servicesCsv, setServicesCsv] = useState('');
 
   useEffect(() => {
     if (!server) return;
@@ -19,14 +20,13 @@ export function InspectPolicyPanel({ server, attackers = [], availabilityInciden
     setRateLimit(pol.rate_limit_per_10s || 20);
     setFirewallMode(pol.firewall_mode || 'sandbox');
     setPortsCsv(Array.isArray(pol.protected_ports) ? pol.protected_ports.join(',') : '80,443,8080');
+    setServicesCsv(Array.isArray(pol.watched_services) ? pol.watched_services.join(',') : '');
   }, [server]);
 
   const handleSave = async (e) => {
     e.preventDefault();
-    const parsedPorts = portsCsv
-      .split(',')
-      .map((s) => parseInt(s.trim(), 10))
-      .filter((n) => n > 0 && n <= 65535);
+    const parsedPorts = portsCsv.split(',').map((s) => parseInt(s.trim(), 10)).filter((n) => n > 0 && n <= 65535);
+    const parsedServices = servicesCsv.split(',').map((s) => s.trim()).filter(Boolean);
     await onSavePolicy(server.id, {
       company_name: companyName.trim(),
       environment: environment.trim(),
@@ -34,10 +34,12 @@ export function InspectPolicyPanel({ server, attackers = [], availabilityInciden
       defense_policy: {
         rate_limit_per_10s: Number(rateLimit) || 20,
         firewall_mode: firewallMode,
-        protected_ports: parsedPorts.length > 0 ? parsedPorts : [80, 443, 8080]
+        protected_ports: parsedPorts.length > 0 ? parsedPorts : [80, 443, 8080],
+        watched_services: parsedServices
       }
     });
   };
+  const serviceStatuses = server?.os_info?.service_statuses || {};
 
   return (
     <div className="space-y-4">
@@ -47,10 +49,7 @@ export function InspectPolicyPanel({ server, attackers = [], availabilityInciden
             Kebijakan Tenant & Closed-Loop Self-Healing
           </h4>
           {!isReadOnly && (
-            <button
-              type="submit"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition"
-            >
+            <button type="submit" className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition">
               <Save className="w-3.5 h-3.5" /> Simpan Policy
             </button>
           )}
@@ -58,29 +57,15 @@ export function InspectPolicyPanel({ server, attackers = [], availabilityInciden
         <fieldset disabled={isReadOnly} className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs disabled:opacity-80">
           <div>
             <label className="block text-[11px] text-slate-500 mb-1">Perusahaan / Tenant</label>
-            <input
-              type="text"
-              value={companyName}
-              onChange={(e) => setCompanyName(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800"
-            />
+            <input type="text" value={companyName} onChange={(e) => setCompanyName(e.target.value)} className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800" />
           </div>
           <div>
             <label className="block text-[11px] text-slate-500 mb-1">Environment</label>
-            <input
-              type="text"
-              value={environment}
-              onChange={(e) => setEnvironment(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800"
-            />
+            <input type="text" value={environment} onChange={(e) => setEnvironment(e.target.value)} className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800" />
           </div>
           <div>
             <label className="block text-[11px] text-slate-500 mb-1">Closed-Loop Mode</label>
-            <select
-              value={closedLoopMode}
-              onChange={(e) => setClosedLoopMode(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800"
-            >
+            <select value={closedLoopMode} onChange={(e) => setClosedLoopMode(e.target.value)} className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800">
               <option value="AUTO">AUTO (Self-Healing)</option>
               <option value="MANUAL">MANUAL</option>
               <option value="MONITOR_ONLY">MONITOR_ONLY</option>
@@ -88,21 +73,11 @@ export function InspectPolicyPanel({ server, attackers = [], availabilityInciden
           </div>
           <div>
             <label className="block text-[11px] text-slate-500 mb-1">Rate Limit (req / 10s)</label>
-            <input
-              type="number"
-              min={5}
-              value={rateLimit}
-              onChange={(e) => setRateLimit(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800 font-mono"
-            />
+            <input type="number" min={5} value={rateLimit} onChange={(e) => setRateLimit(e.target.value)} className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800 font-mono" />
           </div>
           <div>
             <label className="block text-[11px] text-slate-500 mb-1">Firewall Driver</label>
-            <select
-              value={firewallMode}
-              onChange={(e) => setFirewallMode(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800"
-            >
+            <select value={firewallMode} onChange={(e) => setFirewallMode(e.target.value)} className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800">
               <option value="sandbox">Sandbox Safe Guard</option>
               <option value="auto">Auto OS Firewall</option>
               <option value="iptables">Linux iptables</option>
@@ -112,12 +87,20 @@ export function InspectPolicyPanel({ server, attackers = [], availabilityInciden
           </div>
           <div>
             <label className="block text-[11px] text-slate-500 mb-1">Protected Ports</label>
-            <input
-              type="text"
-              value={portsCsv}
-              onChange={(e) => setPortsCsv(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800 font-mono"
-            />
+            <input type="text" value={portsCsv} onChange={(e) => setPortsCsv(e.target.value)} className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800 font-mono" />
+          </div>
+          <div className="sm:col-span-3">
+            <label className="block text-[11px] text-slate-500 mb-1">Watched Services (Auto-Restart saat Crash, pisah koma)</label>
+            <input type="text" placeholder="mis. nginx,mariadb,redis-server" value={servicesCsv} onChange={(e) => setServicesCsv(e.target.value)} className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-800 font-mono" />
+            {Object.keys(serviceStatuses).length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {Object.entries(serviceStatuses).map(([svc, st]) => (
+                  <span key={svc} className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border ${st === 'active' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>
+                    {svc}: {st}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </fieldset>
       </form>

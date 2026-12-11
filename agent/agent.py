@@ -16,6 +16,7 @@ import urllib.request
 
 from core.firewall_driver import FirewallDriver
 from core.local_guard import LocalTargetGuard, start_local_target_server
+from core.service_watchdog import ServiceWatchdog
 from core.system_metrics import classify_user_agent, collect_node_metrics, detect_private_ip, psutil
 
 
@@ -28,6 +29,7 @@ class ServerPulseAgent:
         self.protected_ports = [int(p.strip()) for p in ports_csv.split(",") if p.strip().isdigit()] or [80, 443, 8080]
         self.firewall = FirewallDriver(mode=firewall_mode)
         self.guard = LocalTargetGuard(target_port=target_port, firewall=self.firewall) if target_port > 0 else None
+        self.watchdog = ServiceWatchdog()
         self.closed_loop_mode = "AUTO"
         self.syn_burst_threshold = 15
         self.rate_limit_per_10s = 20
@@ -56,6 +58,7 @@ class ServerPulseAgent:
         )
         if self.guard:
             self.guard.sync_policy(policy)
+        self.watchdog.sync(policy.get("watched_services"), self.closed_loop_mode)
 
     def get_system_info(self, cpus: int, boot_time):
         info = {
@@ -70,6 +73,8 @@ class ServerPulseAgent:
             "protected_ports": self.protected_ports,
             "closed_loop_mode": self.closed_loop_mode,
             "firewall_mode": self.firewall.mode,
+            "watched_services": self.watchdog.watched_services,
+            "service_statuses": self.watchdog.statuses,
             "cpus": cpus
         }
         if boot_time is not None:
@@ -284,6 +289,11 @@ class ServerPulseAgent:
                 self.check_linux_syn_sockets()
                 self.check_local_netdata_alarms()
                 self.poll_remote_commands()
+                if self.watchdog.watched_services:
+                    _, wd_events = self.watchdog.check_and_heal()
+                    for ev in wd_events:
+                        wcode, _ = self._hub_request("/api/node/alert", ev, method="POST")
+                        print(f"[WATCHDOG -> HUB] {ev['service']} ({ev['event']}) -> Hub ({wcode})")
             except Exception as e:
                 consecutive_failures += 1
                 print(f"[{time.strftime('%H:%M:%S')}] Gagal terhubung ke Hub: {e} (#{consecutive_failures})")

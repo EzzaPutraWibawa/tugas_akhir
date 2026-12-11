@@ -19,7 +19,8 @@ export const DEFAULT_POLICY = {
   cooldown_sec: 15,
   firewall_mode: 'sandbox',
   protected_ports: [80, 443, 8080],
-  whitelist_ips: []
+  whitelist_ips: [],
+  watched_services: []
 };
 
 export const TIME_RANGES = [

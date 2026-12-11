@@ -20,6 +20,15 @@ function parseDefensePolicy(raw) {
     ? String(parsed.firewall_mode).toLowerCase()
     : DEFAULT_DEFENSE_POLICY.firewall_mode;
 
+  const rawServices = Array.isArray(parsed.watched_services)
+    ? parsed.watched_services
+    : (typeof parsed.watched_services === 'string' ? parsed.watched_services.split(',') : []);
+  const watchedServices = [...new Set(
+    rawServices
+      .map((s) => String(s || '').trim())
+      .filter((s) => /^[a-zA-Z0-9._@-]{1,48}$/.test(s))
+  )].slice(0, 10);
+
   return {
     rate_limit_per_10s: Math.max(5, parseInt(parsed.rate_limit_per_10s, 10) || DEFAULT_DEFENSE_POLICY.rate_limit_per_10s),
     syn_burst_threshold: Math.max(5, parseInt(parsed.syn_burst_threshold, 10) || DEFAULT_DEFENSE_POLICY.syn_burst_threshold),
@@ -27,7 +36,8 @@ function parseDefensePolicy(raw) {
     cooldown_sec: Math.max(5, parseInt(parsed.cooldown_sec, 10) || DEFAULT_DEFENSE_POLICY.cooldown_sec),
     firewall_mode: fwMode,
     protected_ports: ports.length > 0 ? ports : [...DEFAULT_DEFENSE_POLICY.protected_ports],
-    whitelist_ips: [...new Set(whitelist)]
+    whitelist_ips: [...new Set(whitelist)],
+    watched_services: watchedServices
   };
 }
 
