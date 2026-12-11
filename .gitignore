@@ -20,8 +20,10 @@ ansible_self_healing.log
 Thumbs.db
 desktop.ini
 
-# Vite build output & temporary test DBs
+# Vite build output, Python cache & temporary test DBs
 dist/
+__pycache__/
+*.pyc
 tmp_*.db*
 tmp_client_experiment/
 *.pem
