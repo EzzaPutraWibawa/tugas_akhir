@@ -1,6 +1,5 @@
 param(
     [string]$HubUrl = "https://70-153-26-64.sslip.io",
-    [ValidateSet("all", "health", "auth-rbac", "enrollment-telemetry", "watchdog", "waf", "ddos", "forensics-sla", "profile-settings", "alerts")]
     [string[]]$Feature = @("all"),
     [string]$AdminUser = "admin",
     [string]$AdminPassword = "",
@@ -9,6 +8,16 @@ param(
     [switch]$IncludeMitigation,
     [switch]$IncludeAlertTest
 )
+
+$AllowedFeatures = @("all", "health", "auth-rbac", "enrollment-telemetry", "watchdog", "waf", "ddos", "forensics-sla", "profile-settings", "alerts")
+$ParsedFeatures = @($Feature | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
+if ($ParsedFeatures.Count -eq 0) { $ParsedFeatures = @("all") }
+foreach ($pf in $ParsedFeatures) {
+    if ($pf -notin $AllowedFeatures) {
+        Write-Host "[ERROR] Fitur '$pf' tidak valid. Pilihan: $($AllowedFeatures -join ', ')" -ForegroundColor Red
+        exit 1
+    }
+}
 
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -303,7 +312,7 @@ function Test-AlertsFeature {
 }
 
 try {
-    $selected = @($Feature | ForEach-Object { $_.ToLowerInvariant() })
+    $selected = $ParsedFeatures
     if ($selected -contains "all") {
         $selected = @("health", "auth-rbac", "enrollment-telemetry", "watchdog", "waf", "ddos", "forensics-sla", "profile-settings")
         if ($IncludeAlertTest) { $selected += "alerts" }
