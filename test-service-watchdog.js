@@ -173,6 +173,7 @@ async function runTests() {
   } finally {
     try { await new Promise((resolve) => server.close(resolve)); } catch (_) {}
     try { require('./db').getClient().close(); } catch (_) {}
+    await new Promise((r) => setTimeout(r, 150));
     for (const ext of ['', '-wal', '-shm']) {
       try {
         if (fs.existsSync(TMP_DB + ext)) fs.unlinkSync(TMP_DB + ext);
@@ -181,7 +182,9 @@ async function runTests() {
   }
 }
 
-runTests().then(() => process.exit(0)).catch((err) => {
+runTests().then(() => {
+  setTimeout(() => process.exit(0), 50);
+}).catch((err) => {
   console.error('[FAIL]', err);
   process.exit(1);
 });

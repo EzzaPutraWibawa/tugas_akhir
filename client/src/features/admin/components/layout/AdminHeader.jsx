@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { ADMIN_TABS } from '../../../../types/monitoring';
 import { resolveAvatarSrc } from '../../../../utils/avatarHelper';
+import { AlertBellMenu } from './AlertBellMenu';
 
 export function AdminHeader({
   user,
@@ -20,7 +21,9 @@ export function AdminHeader({
   onSyncNow,
   onLogout,
   isReadOnly = false,
-  pwa
+  pwa,
+  liveAlerts,
+  onOpenIntel
 }) {
   const activeTabMeta = ADMIN_TABS.find((t) => t.id === activeTab) || ADMIN_TABS[0];
   const avatarSrc = resolveAvatarSrc(user);
@@ -65,6 +68,19 @@ export function AdminHeader({
               <span className="hidden sm:inline">Install App</span>
             </button>
           )}
+
+          <AlertBellMenu
+            alerts={liveAlerts?.alerts || []}
+            unreadCount={liveAlerts?.unreadCount || 0}
+            open={Boolean(liveAlerts?.bellOpen)}
+            onToggle={() => {
+              const next = !liveAlerts?.bellOpen;
+              liveAlerts?.setBellOpen(next);
+              if (next) liveAlerts?.markAllRead();
+            }}
+            onClose={() => liveAlerts?.setBellOpen(false)}
+            onOpenIntel={onOpenIntel}
+          />
 
           <button
             type="button"

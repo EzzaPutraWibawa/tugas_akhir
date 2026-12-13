@@ -8,6 +8,25 @@ const { classifyDevice } = require('../../utils/deviceClassifier');
 const { broadcast } = require('../../shared/ws/broadcaster');
 
 const isServerless = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.DISABLE_AUTO_START === 'true');
+const uiRepeatBroadcasts = new Map();
+
+function uiBroadcastCooldownsUpdate(ip) {
+  uiRepeatBroadcasts.set(ip, Date.now());
+  if (uiRepeatBroadcasts.size > 500) {
+    const cutoff = Date.now() - 10000;
+    for (const [k, ts] of uiRepeatBroadcasts.entries()) {
+      if (ts < cutoff) uiRepeatBroadcasts.delete(k);
+    }
+  }
+}
+
+function shouldBroadcastRepeatUi(ip) {
+  const now = Date.now();
+  const last = uiRepeatBroadcasts.get(ip) || 0;
+  if (now - last < 5000) return false;
+  uiBroadcastCooldownsUpdate(ip);
+  return true;
+}
 
 function getHealth(req, res) {
   const dbInfo = DB.getConnectionInfo();
@@ -41,8 +60,9 @@ async function handleCloudTarget(req, res) {
   });
 
   if (result.blocked) {
+    const cloudSummary = `Cloud Guard memblokir IP ${ip} (${classInfo.os}) dengan ${result.count} req/${Math.round(windowMs / 1000)}s.`;
     if (result.newlyTriggered) {
-      const cloudSummary = `Cloud Guard memblokir IP ${ip} (${classInfo.os}) dengan ${result.count} req/${Math.round(windowMs / 1000)}s.`;
+      uiBroadcastCooldownsUpdate(ip);
       Notifier.sendDdosAlert({
         incidentId: result.incidentId, serverName: 'Cloud Edge Guard (ServerPulse)',
         attackType: 'Layer 7 HTTP Request Flood (Cloud Edge Guard)', level: 3, status: 'SELF_HEALED',
@@ -55,6 +75,15 @@ async function handleCloudTarget(req, res) {
           incident_id: result.incidentId, attack_type: 'Layer 7 HTTP Request Flood (Cloud Edge Guard)',
           mitigation_level: 3, status: 'SELF_HEALED', attackers_count: 1,
           ai_summary: cloudSummary, mode: 'auto', timestamp: Date.now()
+        }
+      });
+    } else if (shouldBroadcastRepeatUi(ip)) {
+      broadcast({
+        type: 'ddos_incident_alert',
+        data: {
+          incident_id: result.incidentId, attack_type: 'Layer 7 HTTP Request Flood (Cloud Edge Guard)',
+          mitigation_level: 3, status: 'SELF_HEALED', attackers_count: 1,
+          ai_summary: `${cloudSummary} (Penolakan berulang aktif)`, repeat_hit: true, mode: 'auto', timestamp: Date.now()
         }
       });
     }

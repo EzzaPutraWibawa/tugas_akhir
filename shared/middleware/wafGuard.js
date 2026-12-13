@@ -35,6 +35,23 @@ async function recordWafIncident(req, finding) {
 
   if (now - entry.ts < WAF_COOLDOWN_MS) {
     entry.hits += 1;
+    if (now - (entry.lastUiBroadcast || 0) >= 5000) {
+      entry.lastUiBroadcast = now;
+      broadcast({
+        type: 'ddos_incident_alert',
+        data: {
+          incident_id: entry.incidentId || ('WAF-' + String(now).slice(-6)),
+          attack_type: finding.attackType,
+          mitigation_level: 3,
+          status: entry.ansibleTriggered ? 'BLOCKED_NGINX_WAF' : 'SELF_HEALED',
+          attackers_count: 1,
+          ai_summary: `WAF Layer 7 memblokir ${finding.attackType} (${finding.signature}) dari IP ${ip} (${entry.hits}x dalam 30s).`,
+          repeat_hit: true,
+          mode: 'auto',
+          timestamp: now
+        }
+      });
+    }
     wafCooldowns.set(key, entry);
     DB.ingestLiveAttacker({
       ip_address: ip,
@@ -77,14 +94,13 @@ async function recordWafIncident(req, finding) {
     return null;
   }
 
-  wafCooldowns.set(key, { ts: now, hits: 1, ansibleTriggered: false });
+  const incidentId = 'WAF-' + now.toString().slice(-6);
+  wafCooldowns.set(key, { ts: now, hits: 1, ansibleTriggered: false, incidentId, lastUiBroadcast: now });
   if (wafCooldowns.size > 500) {
     for (const [k, item] of wafCooldowns.entries()) {
       if (now - item.ts > WAF_COOLDOWN_MS) wafCooldowns.delete(k);
     }
   }
-
-  const incidentId = 'WAF-' + now.toString().slice(-6);
   const summary = `WAF Layer 7 memblokir ${finding.attackType} (${finding.signature}) dari IP ${ip} (${classInfo.os}).`;
 
   await DB.saveDdosIncident({

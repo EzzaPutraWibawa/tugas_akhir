@@ -8,6 +8,8 @@
     "build": "vite build",
     "start": "node server.js",
     "test": "node test.js",
+    "test:all": "node scripts/run_all_tests.js",
+    "test:features": "powershell -ExecutionPolicy Bypass -File ./test-features.ps1 -Feature health,waf -NonInteractive",
     "test:self-healing": "node test-self-healing.js",
     "db:migrate": "node scripts/migrate_sqlite_to_cloud.js",
     "db:cleanup": "node scripts/cleanup_dummy_data.js",

@@ -9,6 +9,7 @@ import { LoginPage } from './features/public/LoginPage';
 import { AdminHeader } from './features/admin/components/layout/AdminHeader';
 import { AdminSidebar } from './features/admin/components/layout/AdminSidebar';
 import { MobileBottomNav } from './features/admin/components/layout/MobileBottomNav';
+import { LiveAttackBanner } from './features/admin/components/layout/LiveAttackBanner';
 import { OverviewPage } from './features/admin/overview/OverviewPage';
 import { FleetPage } from './features/admin/fleet/FleetPage';
 import { DdosPage } from './features/admin/ddos/DdosPage';
@@ -21,6 +22,7 @@ import { useOverviewData } from './features/admin/hooks/useOverviewData';
 import { useFleetData } from './features/admin/hooks/useFleetData';
 import { useDdosData } from './features/admin/hooks/useDdosData';
 import { useAdminOpsData } from './features/admin/hooks/useAdminOpsData';
+import { useLiveAlerts } from './features/admin/hooks/useLiveAlerts';
 
 function resolveTabFromPath() {
   const path = typeof window !== 'undefined' ? window.location.pathname : '';
@@ -38,11 +40,13 @@ export default function App() {
   const fleetData = useFleetData(auth.isAuthenticated, showToast, auth.logout);
   const ddosData = useDdosData(auth.isAuthenticated, showToast, auth.logout);
   const opsData = useAdminOpsData(auth.isAuthenticated, auth.user, showToast, auth.logout);
+  const liveAlerts = useLiveAlerts(ddosData.stats?.latest_incident);
 
   const handleWsMessage = useCallback((msg) => {
     if (!msg || !msg.type) return;
+    liveAlerts.pushWsAlert(msg);
     if (msg.type === 'ddos_incident_alert') {
-      showToast('Mitigasi DDoS Aktif', msg.data?.attack_type || 'Serangan ditangani otomatis', 'warning');
+      showToast('Mitigasi DDoS Aktif', msg.data?.ai_summary || msg.data?.attack_type || 'Serangan ditangani otomatis', 'warning');
       ddosData.fetchIntel();
       ddosData.fetchAttackers();
       fleetData.fetchServers();
@@ -68,7 +72,7 @@ export default function App() {
       fleetData.fetchServers();
       opsData.fetchIncidents();
     }
-  }, [ddosData, fleetData, opsData, showToast]);
+  }, [ddosData, fleetData, liveAlerts, opsData, showToast]);
 
   const { connected, wsLabel } = useWebSocket(auth.isAuthenticated, handleWsMessage);
 
@@ -136,9 +140,16 @@ export default function App() {
           onLogout={auth.logout}
           isReadOnly={isReadOnly}
           pwa={pwa}
+          liveAlerts={liveAlerts}
+          onOpenIntel={() => handleSelectTab('ddos')}
         />
 
         <main className="flex-1 w-full max-w-full min-w-0 px-3 sm:px-6 lg:px-8 pt-4 pb-24 md:py-6">
+          <LiveAttackBanner
+            alert={liveAlerts.activeBanner}
+            onOpenIntel={() => handleSelectTab('ddos')}
+            onDismiss={liveAlerts.dismissBanner}
+          />
           {resolvedTab === 'overview' && (
             <OverviewPage overviewData={overviewData} fleetData={fleetData} onNavigateTab={handleSelectTab} isReadOnly={isReadOnly} />
           )}
